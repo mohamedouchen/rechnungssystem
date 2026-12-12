@@ -227,8 +227,9 @@ function calc(inv, S) {
 
   let gesondert = false;
   if (!art) {
-    const vb = 'Ausgenommen sind Vorsatz, grobe Fahrlässigkeit und Personenschäden.';
-    const vbx = { fr: 'Sauf faute intentionnelle, faute lourde et dommages corporels.', en: 'Except for intent, gross negligence and personal injury.' };
+    const mitAgb = !!(S && S.agbAnhaengen);   // Ausnahmen stehen dann im Kleingedruckten (AGB Abschnitt VI)
+    const vb = mitAgb ? '(Ausnahmen siehe AGB, Abschnitt VI.)' : 'Ausgenommen sind Vorsatz, grobe Fahrlässigkeit und Personenschäden.';
+    const vbx = mitAgb ? { fr: '(Exceptions : voir CGV, section VI.)', en: '(Exceptions: see terms and conditions, section VI.)' } : { fr: 'Sauf faute intentionnelle, faute lourde et dommages corporels.', en: 'Except for intent, gross negligence and personal injury.' };
     if (inv.kundentyp === 'gewerbe') {
       add('gewaehr', `Der Käufer ist Unternehmer im Sinne des § 14 BGB. Das Fahrzeug wird unter Ausschluss jeglicher Gewährleistung verkauft. ${vb}`,
         { fr: `L’acheteur est un professionnel au sens du § 14 BGB. Le véhicule est vendu sans aucune garantie. ${vbx.fr}`, en: `The buyer is a business customer within the meaning of Sec. 14 German Civil Code. The vehicle is sold without any warranty. ${vbx.en}` });
@@ -609,7 +610,7 @@ function pdfSign(m) {
 }
 
 function pdfAgb(agb) {
-  const items = agb.map(p => ({ text: p.t, fontSize: p.h ? 6 : 5.5, bold: p.h, margin: [0, p.h ? 2.5 : 0, 0, 1], alignment: 'justify', lineHeight: 1.0 }));
+  const items = agb.map(p => ({ text: p.t, fontSize: p.h ? 6 : 5.4, bold: p.h, margin: [0, p.h ? 2 : 0, 0, 0.8], alignment: 'justify', lineHeight: 1.0 }));
   return [{ text: 'Allgemeine Geschäftsbedingungen für den Verkauf von Kraftfahrzeugen', bold: true, fontSize: 8.5, margin: [0, 0, 0, 5], pageBreak: 'before' },
     { columns: [{ stack: items.slice(0, SPLIT(agb)) }, { stack: items.slice(SPLIT(agb)) }], columnGap: 14 }];
 }
