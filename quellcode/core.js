@@ -93,19 +93,62 @@ function fileBase(inv) {
   return parts.filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
 }
 
+/* ---------- Sprachen (zweisprachige Belege) ---------- */
+const SPRACHEN = { de: 'Deutsch', fr: 'Deutsch + Français', en: 'Deutsch + English' };
+const LAND_X = {
+  'Belgien': ['Belgique', 'Belgium'], 'Frankreich': ['France', 'France'], 'Luxemburg': ['Luxembourg', 'Luxembourg'], 'Niederlande': ['Pays-Bas', 'Netherlands'],
+  'Italien': ['Italie', 'Italy'], 'Spanien': ['Espagne', 'Spain'], 'Portugal': ['Portugal', 'Portugal'], 'Österreich': ['Autriche', 'Austria'], 'Polen': ['Pologne', 'Poland'],
+  'Tschechien': ['Tchéquie', 'Czech Republic'], 'Rumänien': ['Roumanie', 'Romania'], 'Bulgarien': ['Bulgarie', 'Bulgaria'], 'Griechenland': ['Grèce', 'Greece'], 'Kroatien': ['Croatie', 'Croatia'],
+  'Dänemark': ['Danemark', 'Denmark'], 'Schweden': ['Suède', 'Sweden'], 'Ungarn': ['Hongrie', 'Hungary'], 'Litauen': ['Lituanie', 'Lithuania'], 'Lettland': ['Lettonie', 'Latvia'],
+  'Marokko': ['Maroc', 'Morocco'], 'Algerien': ['Algérie', 'Algeria'], 'Tunesien': ['Tunisie', 'Tunisia'], 'Libyen': ['Libye', 'Libya'], 'Ägypten': ['Égypte', 'Egypt'],
+  'Türkei': ['Turquie', 'Turkey'], 'Schweiz': ['Suisse', 'Switzerland'], 'Norwegen': ['Norvège', 'Norway'], 'Vereinigtes Königreich': ['Royaume-Uni', 'United Kingdom'],
+  'Serbien': ['Serbie', 'Serbia'], 'Albanien': ['Albanie', 'Albania'], 'Kosovo': ['Kosovo', 'Kosovo'], 'Ukraine': ['Ukraine', 'Ukraine'], 'Georgien': ['Géorgie', 'Georgia'],
+  'Libanon': ['Liban', 'Lebanon'], 'Jordanien': ['Jordanie', 'Jordan'], 'Senegal': ['Sénégal', 'Senegal'], 'Deutschland': ['Allemagne', 'Germany']
+};
+const LBL = {
+  'RECHNUNG': ['FACTURE', 'INVOICE'], 'STORNORECHNUNG': ['ANNULATION', 'CANCELLATION'], 'GUTSCHRIFT': ['AVOIR', 'CREDIT NOTE'], 'KAUTION': ['CAUTION', 'DEPOSIT'], 'ERSTATTUNG': ['REMBOURSEMENT', 'REFUND'],
+  'Rechnung Nr.:': ['Facture n° :', 'Invoice no.:'], 'Storno Nr.:': ['Annulation n° :', 'Cancellation no.:'], 'Gutschrift Nr.:': ['Avoir n° :', 'Credit note no.:'], 'Kaution Nr.:': ['Caution n° :', 'Deposit no.:'],
+  'Rechnungsdatum:': ['Date :', 'Date:'], 'Datum:': ['Date :', 'Date:'], 'Lieferdatum:': ['Livraison :', 'Delivery:'],
+  'Pos.': ['Pos.', 'Item'], 'Bezeichnung': ['Désignation', 'Description'], 'Menge': ['Qté', 'Qty'], 'E-Preis netto': ['P.U. HT', 'Unit net'], 'E-Preis': ['P.U.', 'Unit price'], 'Gesamt': ['Total', 'Total'], 'Betrag': ['Montant', 'Amount'],
+  'Marke:': ['Marque :', 'Make:'], 'Modell:': ['Modèle :', 'Model:'], 'Kilometerstand:': ['Kilométrage :', 'Mileage:'], 'Fahrgestellnr.:': ['N° de châssis :', 'VIN:'],
+  'Erstzulassung:': ['1re immat. :', 'First reg.:'], 'Farbe:': ['Couleur :', 'Colour:'], 'Ausstattung:': ['Équipement :', 'Equipment:'], 'Grund:': ['Motif :', 'Reason:'], 'Fahrzeug': ['Véhicule', 'Vehicle'],
+  'Netto': ['Montant HT', 'Net'], 'zzgl. 19 % USt': ['TVA 19 %', 'VAT 19 %'], 'Brutto': ['Montant TTC', 'Gross total'], 'Gesamtbetrag': ['Montant total', 'Total amount'],
+  'USt 0 % (steuerfrei)': ['TVA 0 % (exonéré)', 'VAT 0 % (exempt)'], 'abzgl. Anzahlung': ['Acompte reçu', 'Less down payment'], 'Restbetrag': ['Solde à payer', 'Balance due'],
+  'zzgl. Kaution (separater Beleg)': ['Caution (doc. séparé)', 'Security deposit (separate)'], 'Zu zahlen gesamt': ['Total à payer', 'Total payable'],
+  'Erstattungsbetrag': ['Montant remboursé', 'Amount refunded'], 'Kaution gesamt': ['Caution totale', 'Total deposit'], 'Verkäufer': ['Vendeur', 'Seller'], 'Käufer': ['Acheteur', 'Buyer']
+};
+const LI = { fr: 0, en: 1 };
+function mkLang(lang) {
+  const on = lang === 'fr' || lang === 'en';
+  const x = de => (on && LBL[de]) ? LBL[de][LI[lang]] : null;
+  return {
+    lang, on,
+    L: de => { const t = x(de); return t ? `${de} / ${t}` : de; },      // "Netto / Montant HT"
+    L2: de => { const t = x(de); return t ? `${de}\n${t}` : de; },     // zweizeilig für schmale Spalten
+    X: o => on ? o[lang] : null,                                       // Übersetzung eines Satzes
+    land: l => (on && LAND_X[l]) ? LAND_X[l][LI[lang]] : l
+  };
+}
+
 /* ---------- Berechnung + Texte ---------- */
 function calc(inv, S) {
   const T = TYPES[inv.typ];
   const F = S.firma;
   const land = inv.kunde.land || 'Deutschland';
+  const G = mkLang(inv.sprache || 'de');
+  const lx = G.land(land);
+  const X = G.X;
   const warn = [];
+  const art = inv.storno ? inv.storno.art : null;          // 'storno' | 'gutschrift' | null
+  const sg = art ? -1 : 1;
 
   const pos = [];
   const fzRows = [['Marke:', inv.fz.marke], ['Modell:', inv.fz.modell], ['Kilometerstand:', inv.fz.km ? inv.fz.km + ' km' : ''],
     ['Fahrgestellnr.:', inv.fz.fin], ['Erstzulassung:', inv.fz.ez], ['Farbe:', inv.fz.farbe]].filter(r => r[1]);
   if (inv.fz.ausstattung) fzRows.push(['Ausstattung:', inv.fz.ausstattung]);
-  pos.push(fzRows.length ? { rows: fzRows, betrag: cents(inv.fz.preis) } : { rows: [['Fahrzeug', '']], betrag: cents(inv.fz.preis), single: true });
-  (inv.extras || []).forEach(e => { if (e.bez || e.betrag) pos.push({ rows: [[e.bez || '', '']], betrag: cents(e.betrag), single: true }); });
+  if (art === 'gutschrift' && inv.storno.grund) fzRows.unshift(['Grund:', inv.storno.grund]);
+  pos.push(fzRows.length ? { rows: fzRows, betrag: sg * cents(inv.fz.preis) } : { rows: [[G.L('Fahrzeug'), '']], betrag: sg * cents(inv.fz.preis), single: true });
+  (inv.extras || []).forEach(e => { if (e.bez || e.betrag) pos.push({ rows: [[e.bez || '', '']], betrag: sg * cents(e.betrag), single: true }); });
 
   const sum = pos.reduce((a, p) => a + p.betrag, 0);
   let netto = sum, ust = 0, brutto = sum;
@@ -115,118 +158,131 @@ function calc(inv, S) {
     rate = 19;
     const factor = 1 + rate / 100;
     if (inv.preisModus === 'brutto') {
-      // Positionen als Netto darstellen
       pos.forEach(p => { p.netto = Math.round(p.betrag / factor); });
       brutto = sum; netto = Math.round(brutto / factor); ust = brutto - netto;
     } else {
       pos.forEach(p => { p.netto = p.betrag; });
       netto = sum; ust = Math.round(netto * rate / 100); brutto = netto + ust;
     }
-    totals.push(['Netto', eur(netto)], ['zzgl. 19 % USt', eur(ust)], ['Brutto', eur(brutto), true]);
+    totals.push([G.L('Netto'), eur(netto)], [G.L('zzgl. 19 % USt'), eur(ust)], [G.L('Brutto'), eur(brutto), true]);
   } else {
     pos.forEach(p => { p.netto = p.betrag; });
-    if (T.mode === 'diff') {
-      totals.push(['Gesamtbetrag', eur(brutto), true]);
-    } else {
-      totals.push(['Netto', eur(netto)], ['USt 0 % (steuerfrei)', eur(0)], ['Gesamtbetrag', eur(brutto), true]);
-    }
+    if (T.mode === 'diff') totals.push([G.L('Gesamtbetrag'), eur(brutto), true]);
+    else totals.push([G.L('Netto'), eur(netto)], [G.L('USt 0 % (steuerfrei)'), eur(0)], [G.L('Gesamtbetrag'), eur(brutto), true]);
   }
 
-  const anz = cents(inv.anzahlung);
-  const kautionAn = !!(inv.kaution && inv.kaution.an) && (T.mode === 'igl' || T.mode === 'ausfuhr');
+  const anz = art ? 0 : cents(inv.anzahlung);
+  const kautionAn = !art && !!(inv.kaution && inv.kaution.an) && (T.mode === 'igl' || T.mode === 'ausfuhr');
   const kautionBetrag = kautionAn ? cents(inv.kaution.betrag) : 0;
   const kautionNr = inv.nr + '-K';
-  if (anz) totals.push(['abzgl. Anzahlung', '− ' + eur(anz)], ['Restbetrag', eur(brutto - anz), true]);
-  if (kautionAn) totals.push(['zzgl. Kaution (separater Beleg)', eur(kautionBetrag)], ['Zu zahlen gesamt', eur(brutto - anz + kautionBetrag), true]);
+  if (anz) totals.push([G.L('abzgl. Anzahlung'), '− ' + eur(anz)], [G.L('Restbetrag'), eur(brutto - anz), true]);
+  if (kautionAn) totals.push([G.L('zzgl. Kaution (separater Beleg)'), eur(kautionBetrag)], [G.L('Zu zahlen gesamt'), eur(brutto - anz + kautionBetrag), true]);
 
-  // Texte
+  // Texte (jeder Text einzeln pro Rechnung überschreibbar; Übersetzung entfällt, sobald geändert)
   const items = [];
   const ov = inv.texte || {};
-  const LABELS = { anrede: 'Anrede', intro: 'Einleitung', steuer: 'Steuerhinweis', pflicht: 'Pflichten des Käufers', gewaehr: 'Gewährleistung', zustand: 'Zustand / Unfall', bemerkung: 'Eigene Bemerkung', kaution: 'Hinweis Kaution', zahlung: 'Zahlungsbedingung', gruss: 'Schlusssatz' };
-  const add = (k, t, fixed) => items.push({ k, label: LABELS[k], std: t, t: (!fixed && typeof ov[k] === 'string') ? ov[k] : t, changed: !fixed && typeof ov[k] === 'string' && ov[k] !== t, fixed: !!fixed });
-  add('anrede', inv.kunde.anrede || 'Sehr geehrte Damen und Herren,');
-  add('intro', 'hiermit stellen wir Ihnen folgendes Fahrzeug in Rechnung:');
+  const LABELS = { storno: 'Bezug', anrede: 'Anrede', intro: 'Einleitung', steuer: 'Steuerhinweis', pflicht: 'Pflichten des Käufers', gewaehr: 'Gewährleistung', zustand: 'Zustand / Unfall', bemerkung: 'Eigene Bemerkung', kaution: 'Hinweis Kaution', zahlung: 'Zahlungsbedingung', gruss: 'Schlusssatz' };
+  const add = (k, t, xo, fixed) => {
+    const has = !fixed && typeof ov[k] === 'string';
+    const changed = has && ov[k] !== t;
+    items.push({ k, label: LABELS[k], std: t, t: has ? ov[k] : t, x: changed ? null : X(xo || {}), changed, fixed: !!fixed });
+  };
+  const zuNr = art ? inv.storno.zuNr : '', zuD = art ? dateShort(inv.storno.zuDatum) : '';
+  if (art === 'storno') add('storno', `Stornorechnung zu Rechnung Nr. ${zuNr} vom ${zuD}. Die ursprüngliche Rechnung wird hiermit vollständig storniert.`,
+    { fr: `Annulation de la facture n° ${zuNr} du ${zuD}. La facture initiale est annulée dans son intégralité.`, en: `Cancellation of invoice no. ${zuNr} dated ${zuD}. The original invoice is hereby cancelled in full.` });
+  if (art === 'gutschrift') add('storno', `Gutschrift / Rechnungskorrektur zu Rechnung Nr. ${zuNr} vom ${zuD}.`,
+    { fr: `Avoir / correction de la facture n° ${zuNr} du ${zuD}.`, en: `Credit note / correction of invoice no. ${zuNr} dated ${zuD}.` });
+  add('anrede', inv.kunde.anrede || 'Sehr geehrte Damen und Herren,', { fr: 'Madame, Monsieur,', en: 'Dear Sir or Madam,' });
+  if (art === 'storno') add('intro', 'hiermit stornieren wir folgende Rechnung:', { fr: 'nous annulons par la présente la facture suivante :', en: 'we hereby cancel the following invoice:' });
+  else if (art === 'gutschrift') add('intro', 'hiermit schreiben wir Ihnen folgenden Betrag gut:', { fr: 'nous vous créditons par la présente du montant suivant :', en: 'we hereby credit you with the following amount:' });
+  else add('intro', 'hiermit stellen wir Ihnen folgendes Fahrzeug in Rechnung:', { fr: 'nous vous facturons par la présente le véhicule suivant :', en: 'we hereby invoice you for the following vehicle:' });
+
   if (T.mode === 'regel') {
-    if (T.region === 'eu') add('steuer', `Lieferung an eine Privatperson mit Wohnsitz in ${land}. Die Lieferung wird in Deutschland mit 19 % Umsatzsteuer besteuert.`);
+    if (T.region === 'eu') add('steuer', `Lieferung an eine Privatperson mit Wohnsitz in ${land}. Die Lieferung wird in Deutschland mit 19 % Umsatzsteuer besteuert.`,
+      { fr: `Livraison à un particulier domicilié en/au ${lx}. La livraison est soumise à la TVA allemande de 19 %.`, en: `Supply to a private individual resident in ${lx}. The supply is subject to German VAT at 19 %.` });
   } else if (T.mode === 'diff') {
-    add('steuer', 'Gebrauchtgegenstände / Sonderregelung. Differenzbesteuerung gemäß § 25a UStG. Die Umsatzsteuer wird nicht gesondert ausgewiesen und berechtigt nicht zum Vorsteuerabzug.');
+    add('steuer', 'Gebrauchtgegenstände / Sonderregelung. Differenzbesteuerung gemäß § 25a UStG. Die Umsatzsteuer wird nicht gesondert ausgewiesen und berechtigt nicht zum Vorsteuerabzug.',
+      { fr: 'Biens d’occasion / régime particulier. Régime de la marge (§ 25a UStG). La TVA n’est pas indiquée séparément et n’ouvre pas droit à déduction.', en: 'Second-hand goods / special arrangements. Margin scheme (Sec. 25a German VAT Act). VAT is not shown separately and is not deductible.' });
   } else if (T.mode === 'igl') {
-    add('steuer', `Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1 Buchst. b i. V. m. § 6a UStG. Der Erwerb unterliegt in ${land} der Erwerbsbesteuerung durch den Käufer. USt-IdNr. Verkäufer: ${F.ustid} · USt-IdNr. Käufer: ${inv.kunde.ustid || '—'}`);
-    add('pflicht', `Der Käufer versichert, das Fahrzeug nach ${land} zu verbringen und dort zuzulassen, und bestätigt den Erhalt mit der Gelangensbestätigung.`);
+    const k = inv.kunde.ustid || '—';
+    add('steuer', `Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1 Buchst. b i. V. m. § 6a UStG. Der Erwerb unterliegt in ${land} der Erwerbsbesteuerung durch den Käufer. USt-IdNr. Verkäufer: ${F.ustid} · USt-IdNr. Käufer: ${k}`,
+      { fr: `Livraison intracommunautaire exonérée (art. 138 directive 2006/112/CE ; § 4 n° 1 b, § 6a UStG). L’acquisition est imposable en/au ${lx} par l’acquéreur. N° TVA vendeur : ${F.ustid} · N° TVA acquéreur : ${k}`,
+        en: `Tax-exempt intra-Community supply (Art. 138 Directive 2006/112/EC; Sec. 4 No. 1b, 6a German VAT Act). The acquisition is subject to VAT in ${lx}, payable by the buyer. VAT ID seller: ${F.ustid} · VAT ID buyer: ${k}` });
+    if (!art) add('pflicht', `Der Käufer versichert, das Fahrzeug nach ${land} zu verbringen und dort zuzulassen, und bestätigt den Erhalt mit der Gelangensbestätigung.`,
+      { fr: `L’acheteur s’engage à transporter le véhicule en/au ${lx} et à l’y immatriculer, et confirme sa réception par l’attestation d’arrivée (Gelangensbestätigung).`, en: `The buyer undertakes to transport the vehicle to ${lx} and register it there, and confirms receipt by signing the entry certificate (Gelangensbestätigung).` });
   } else if (T.mode === 'ausfuhr') {
-    add('steuer', `Steuerfreie Ausfuhrlieferung gemäß § 4 Nr. 1 Buchst. a i. V. m. § 6 UStG. Bestimmungsland: ${land} (Drittland).`);
-    add('pflicht', `Der Käufer verpflichtet sich, das Fahrzeug unverzüglich nach ${land} auszuführen und uns den Ausfuhrnachweis (Ausgangsvermerk der Zollstelle) zu übergeben. Zoll, Einfuhrabgaben, Steuern und Zulassung im Bestimmungsland trägt der Käufer.`);
+    add('steuer', `Steuerfreie Ausfuhrlieferung gemäß § 4 Nr. 1 Buchst. a i. V. m. § 6 UStG. Bestimmungsland: ${land} (Drittland).`,
+      { fr: `Livraison à l’exportation exonérée de TVA (§ 4 n° 1 a, § 6 UStG). Pays de destination : ${lx} (pays tiers).`, en: `Tax-exempt export supply (Sec. 4 No. 1a, 6 German VAT Act). Country of destination: ${lx} (non-EU country).` });
+    if (!art) add('pflicht', `Der Käufer verpflichtet sich, das Fahrzeug unverzüglich nach ${land} auszuführen und uns den Ausfuhrnachweis (Ausgangsvermerk der Zollstelle) zu übergeben. Zoll, Einfuhrabgaben, Steuern und Zulassung im Bestimmungsland trägt der Käufer.`,
+      { fr: `L’acheteur s’engage à exporter sans délai le véhicule vers ${lx} et à nous remettre la preuve d’exportation (visa de sortie de la douane). Les droits de douane, taxes à l’importation, impôts et frais d’immatriculation dans le pays de destination sont à la charge de l’acheteur.`,
+        en: `The buyer undertakes to export the vehicle to ${lx} without delay and to provide us with proof of export (customs exit endorsement). Customs duties, import charges, taxes and registration in the country of destination are borne by the buyer.` });
   }
 
-  // Gewährleistung
-  const vorbehalt = 'Unberührt bleiben Ansprüche wegen Vorsatz, grober Fahrlässigkeit sowie wegen Verletzung von Leben, Körper oder Gesundheit.';
   let gesondert = false;
-  if (inv.kundentyp === 'gewerbe') {
-    add('gewaehr', `Der Käufer ist Unternehmer im Sinne des § 14 BGB. Das Fahrzeug wird unter Ausschluss jeglicher Gewährleistung verkauft. ${vorbehalt}`);
-  } else if (T.mode === 'ausfuhr') {
-    add('gewaehr', `Verkauf zum Export in ein Drittland. Die Gewährleistung ist ausgeschlossen, soweit gesetzlich zulässig. ${vorbehalt}`);
-  } else {
-    add('gewaehr', 'Die Verjährungsfrist für Mängelansprüche wird auf ein Jahr ab Übergabe verkürzt. Der Käufer wurde vor Vertragsschluss eigens hierüber in Kenntnis gesetzt; die Verkürzung wird ausdrücklich und gesondert vereinbart (§ 476 Abs. 2 BGB). ' + vorbehalt);
-    gesondert = true;
+  if (!art) {
+    const vb = 'Unberührt bleiben Ansprüche wegen Vorsatz, grober Fahrlässigkeit sowie wegen Verletzung von Leben, Körper oder Gesundheit.';
+    const vbx = { fr: 'Restent réservées les prétentions en cas de faute intentionnelle, de faute lourde ainsi que d’atteinte à la vie, au corps ou à la santé.', en: 'This does not affect claims based on intent, gross negligence or injury to life, body or health.' };
+    if (inv.kundentyp === 'gewerbe') {
+      add('gewaehr', `Der Käufer ist Unternehmer im Sinne des § 14 BGB. Das Fahrzeug wird unter Ausschluss jeglicher Gewährleistung verkauft. ${vb}`,
+        { fr: `L’acheteur est un professionnel au sens du § 14 BGB. Le véhicule est vendu sans aucune garantie. ${vbx.fr}`, en: `The buyer is a business customer within the meaning of Sec. 14 German Civil Code. The vehicle is sold without any warranty. ${vbx.en}` });
+    } else if (T.mode === 'ausfuhr') {
+      add('gewaehr', `Verkauf zum Export in ein Drittland. Die Gewährleistung ist ausgeschlossen, soweit gesetzlich zulässig. ${vb}`,
+        { fr: `Vente pour l’exportation vers un pays tiers. Toute garantie est exclue dans la mesure permise par la loi. ${vbx.fr}`, en: `Sale for export to a non-EU country. Any warranty is excluded to the extent permitted by law. ${vbx.en}` });
+    } else {
+      add('gewaehr', 'Die Verjährungsfrist für Mängelansprüche wird auf ein Jahr ab Übergabe verkürzt. Der Käufer wurde vor Vertragsschluss eigens hierüber in Kenntnis gesetzt; die Verkürzung wird ausdrücklich und gesondert vereinbart (§ 476 Abs. 2 BGB). ' + vb,
+        { fr: `Le délai de prescription des droits pour vices est réduit à un an à compter de la remise. L’acheteur en a été spécialement informé avant la conclusion du contrat ; cette réduction est convenue expressément et séparément (§ 476 al. 2 BGB). ${vbx.fr}`,
+          en: `The limitation period for claims for defects is reduced to one year from handover. The buyer was specifically informed of this before the contract was concluded; the reduction is expressly and separately agreed (Sec. 476(2) German Civil Code). ${vbx.en}` });
+      gesondert = true;
+    }
+    if (inv.hinweisUnfall) add('zustand', 'Das Fahrzeug ist ein Gebrauchtfahrzeug und wird wie besichtigt und Probe gefahren verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.',
+      { fr: 'Le véhicule est un véhicule d’occasion vendu en l’état, tel que vu et essayé. Des dommages d’accident (même réparés), des dommages antérieurs et des retouches de peinture peuvent être présents et sont pris en compte dans le prix.',
+        en: 'This is a used vehicle sold as inspected and test-driven. Accident damage (including repaired damage), previous damage and repainting may be present and are reflected in the price.' });
   }
-  if (inv.hinweisUnfall) add('zustand', 'Das Fahrzeug ist ein Gebrauchtfahrzeug und wird wie besichtigt und Probe gefahren verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.');
-  if (inv.bemerkung) add('bemerkung', inv.bemerkung, true);
-
-  const zahlung = {
+  if (inv.bemerkung) add('bemerkung', inv.bemerkung, null, true);
+  if (kautionAn) add('kaution', `Zusätzlich wird eine Kaution in Höhe von ${eur(kautionBetrag)} gemäß Kautionsrechnung Nr. ${kautionNr} fällig. Sie wird nach Vorlage der Nachweise zurückerstattet.`,
+    { fr: `En outre, une caution de ${eur(kautionBetrag)} est due selon la facture de caution n° ${kautionNr}. Elle sera remboursée sur présentation des justificatifs.`, en: `In addition, a security deposit of ${eur(kautionBetrag)} is payable as per deposit invoice no. ${kautionNr}. It will be refunded upon presentation of the required proof.` });
+  if (art) add('zahlung', 'Der Betrag wird auf Ihr Konto erstattet bzw. mit offenen Forderungen verrechnet.', { fr: 'Le montant sera remboursé sur votre compte ou compensé avec des créances ouvertes.', en: 'The amount will be refunded to your account or offset against outstanding receivables.' });
+  else add('zahlung', {
     ueberweisung: 'Zahlungsbedingungen: Zahlung sofort nach Rechnungseingang ohne Abzüge auf das unten genannte Konto.',
     bar: 'Der Rechnungsbetrag wurde in bar erhalten.',
     bezahlt: 'Der Rechnungsbetrag wurde vollständig bezahlt.'
-  }[inv.zahlart || 'ueberweisung'];
-  
-  if (kautionAn) add('kaution', `Zusätzlich wird eine Kaution in Höhe von ${eur(kautionBetrag)} gemäß Kautionsrechnung Nr. ${kautionNr} fällig. Sie wird nach Vorlage der Nachweise zurückerstattet.`);
-  add('zahlung', zahlung);
-  add('gruss', 'Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen');
-  const get = k => { const it = items.find(i => i.k === k); return it ? it.t : ''; };
-  const texte = items.filter(i => !['anrede', 'intro', 'zahlung', 'gruss'].includes(i.k)).map(i => i.t).filter(t => t && t.trim());
+  }[inv.zahlart || 'ueberweisung'], {
+    ueberweisung: { fr: 'Conditions de paiement : paiement immédiat à réception de la facture, sans déduction, sur le compte indiqué ci-dessous.', en: 'Payment terms: payable immediately upon receipt of invoice without deduction to the account below.' },
+    bar: { fr: 'Le montant de la facture a été reçu en espèces.', en: 'The invoice amount has been received in cash.' },
+    bezahlt: { fr: 'Le montant de la facture a été intégralement payé.', en: 'The invoice amount has been paid in full.' }
+  }[inv.zahlart || 'ueberweisung']);
+  add('gruss', 'Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen', { fr: 'Nous restons à votre disposition pour toute question.\nVeuillez agréer nos salutations distinguées.', en: 'Please do not hesitate to contact us if you have any questions.\nKind regards' });
+  const get = k => items.find(i => i.k === k) || { t: '', x: null };
+  const texte = items.filter(i => !['anrede', 'intro', 'zahlung', 'gruss'].includes(i.k)).filter(i => i.t && i.t.trim());
 
   // Warnungen
   if (!inv.kunde.name && !inv.kunde.firma) warn.push('Kundenname fehlt.');
-  if (!inv.fz.fin) warn.push('Fahrgestellnummer fehlt.');
-  if (!sum) warn.push('Preis fehlt.');
+  if (!inv.fz.fin && !art) warn.push('Fahrgestellnummer fehlt.');
+  if (!sum) warn.push(art === 'gutschrift' ? 'Betrag der Gutschrift fehlt (Feld „Verkaufspreis“).' : 'Preis fehlt.');
   if (T.region !== regionOf(land)) warn.push(`Verkaufsart „${T.kurz}“ passt nicht zum Land „${land}“.`);
-  if (T.mode === 'igl') {
+  if (T.mode === 'igl' && !art) {
     if (!inv.kunde.ustid) warn.push('EU-Händler netto: USt-IdNr. des Käufers fehlt. Ohne gültige USt-IdNr. keine steuerfreie Lieferung.');
     else warn.push('USt-IdNr. des Käufers vor Übergabe beim BZSt (qualifizierte Bestätigungsabfrage) prüfen und Ausdruck ablegen.');
     if (inv.kundentyp !== 'gewerbe') warn.push('EU netto ist nur an Unternehmer möglich. Bei Privatkunden „EU mit 19 % MwSt“ wählen.');
   }
-  if (T.region === 'eu' && T.mode !== 'igl' && inv.kundentyp === 'privat') {
+  if (T.region === 'eu' && T.mode !== 'igl' && inv.kundentyp === 'privat' && !art) {
     const mon = monthsBetween(inv.fz.ez, inv.datum);
     const km = parseInt(String(inv.fz.km || '').replace(/\D/g, ''), 10);
     if ((mon !== null && mon <= 6) || (!isNaN(km) && km <= 6000)) warn.push('Achtung: Fahrzeug gilt evtl. als Neufahrzeug (≤ 6 Monate oder ≤ 6.000 km). Dann wird es im Bestimmungsland besteuert (§ 1b UStG), Steuerberater fragen.');
   }
   if (inv.zahlart === 'bar' && brutto >= 1000000) warn.push('Barzahlung ab 10.000 €: Käufer nach Geldwäschegesetz identifizieren (Ausweis kopieren).');
 
+  const title = art === 'storno' ? 'STORNORECHNUNG' : art === 'gutschrift' ? 'GUTSCHRIFT' : 'RECHNUNG';
+  const nrLabel = art === 'storno' ? 'Storno Nr.:' : art === 'gutschrift' ? 'Gutschrift Nr.:' : 'Rechnung Nr.:';
   return {
-    inv, T, F, land, pos, sum, netto, ust, brutto, rate, totals, texte, zahlung: get('zahlung'), gesondert,
-    kautionAn, kautionBetrag, kautionNr, warn, items, anrede: get('anrede'), intro: get('intro'), gruss: get('gruss'),
+    inv, T, F, G, land, art, title, nrLabel, pos, sum, netto, ust, brutto, rate, totals, texte, gesondert,
+    anrede: get('anrede'), intro: get('intro'), zahlung: get('zahlung'), gruss: get('gruss'),
+    kautionAn, kautionBetrag, kautionNr, warn, items,
     frist: kautionAn ? addDays(inv.datum, Number(inv.kaution.fristTage || S.kautionFristTage)) : null
   };
 }
 
-/* ---------- PDF (pdfmake) ---------- */
-const BLUE = '#1F7BC0', HEAD = '#5B8FD6', GREY = '#9a9a9a';
-
-function pdfFooter(F, icons) {
-  const cell = (i, lines) => ({ stack: [{ image: icons[i], width: 22, alignment: 'center', margin: [0, 0, 0, 3] }, { text: lines.join('\n'), alignment: 'center', fontSize: 7 }] });
-  return {
-    margin: [40, 0, 40, 0],
-    stack: [
-      { canvas: [{ type: 'line', x1: 0, y1: 11, x2: 515, y2: 11, lineWidth: 1.2, lineColor: BLUE }], margin: [0, 0, 0, -11] },
-      { columns: [
-        cell(0, [F.name, F.strasse, F.plzort]),
-        cell(1, [F.tel, F.mobil, F.email]),
-        cell(2, [F.bank, F.iban, 'BIC: ' + F.bic]),
-        cell(3, ['USt-IdNr.: ' + F.ustid, 'Geschäftsführer:', F.gf])
-      ] }
-    ]
-  };
-}
-
+/* ---------- gemeinsame Bausteine ---------- */
 function kundeLines(inv) {
   const k = inv.kunde;
   const l = [];
@@ -238,104 +294,38 @@ function kundeLines(inv) {
   if (k.ustid) l.push('USt-IdNr.: ' + k.ustid);
   return l;
 }
-
-function pdfHead(m, title, nrLabel, nr) {
-  const inv = m.inv, F = m.F;
-  const meta = [[nrLabel, nr], [title === 'KAUTION' ? 'Datum:' : 'Rechnungsdatum:', dateShort(inv.datum)]];
-  if (title === 'RECHNUNG') meta.push(['Lieferdatum:', dateShort(inv.lieferdatum || inv.datum)]);
-  if (inv.kunde.kdnr) meta.push(['Kunden-Nr.:', inv.kunde.kdnr]);
-  return [
-    { text: title, fontSize: 26, color: GREY, margin: [0, 0, 0, 2] },
-    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 1.5, lineColor: BLUE }], margin: [0, 0, 0, 12] },
-    { text: `${F.name} – ${F.strasse} - ${F.plzort}`, fontSize: 6.5, bold: true, color: BLUE, margin: [0, 0, 0, 6] },
-    { columns: [
-      { width: '*', stack: kundeLines(inv).map(t => ({ text: t, fontSize: 9.5, margin: [0, 0, 0, 2] })) },
-      { width: 'auto', table: { body: meta.map(r => [{ text: r[0], bold: true, alignment: 'right', fontSize: 9 }, { text: r[1], fontSize: 9 }]) }, layout: 'noBorders' }
-    ] },
-    { text: dateDE(inv.datum), alignment: 'right', fontSize: 9, margin: [0, 6, 0, 6] }
-  ];
-}
-
-function pdfInvoiceContent(m) {
-  const inv = m.inv;
-  const c = [];
-  c.push(...pdfHead(m, 'RECHNUNG', 'Rechnung Nr.:', inv.nr));
-  c.push({ text: 'RECHNUNG NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
-  c.push({ text: m.anrede, fontSize: 9.5, margin: [0, 0, 0, 3] });
-  c.push({ text: m.intro, fontSize: 9.5, margin: [0, 0, 0, 6] });
-
-  const showNetto = m.T.mode === 'regel';
-  const hdr = ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) => ({ text: t, bold: true, color: 'white', fillColor: i >= 3 ? '#d9d9d9' : HEAD, alignment: i === 1 ? 'center' : (i >= 2 ? 'right' : 'left'), fontSize: 9, ...(i >= 3 ? { color: '#000' } : {}) }));
-  const body = [hdr];
-  m.pos.forEach((p, i) => {
-    const desc = p.single ? { text: p.rows[0][0], fontSize: 9 } : { table: { widths: [72, '*'], body: p.rows.map(r => [{ text: r[0], fontSize: 9 }, { text: r[1], fontSize: 9 }]) }, layout: { defaultBorder: false, paddingTop: () => 1, paddingBottom: () => 1, paddingLeft: () => 0 } };
-    const v = eur(showNetto ? p.netto : p.betrag);
-    body.push([{ text: String(i + 1), fontSize: 9, alignment: 'center' }, desc, { text: '1', fontSize: 9, alignment: 'right' }, { text: v, fontSize: 9, alignment: 'right' }, { text: v, fontSize: 9, alignment: 'right' }]);
-  });
-  c.push({ table: { headerRows: 1, widths: [28, '*', 40, 75, 75], body }, layout: { hLineWidth: (i, n) => (i === 1 || i === n.table.body.length) ? 1 : 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3 } });
-
-  const lastB = m.totals.map(t => !!t[2]).lastIndexOf(true);
-  c.push({ columns: [{ width: '*', text: '' }, { width: 230, table: { widths: ['*', 'auto'], body: m.totals.map((t, i) => [
-    { text: t[0], fontSize: 9, bold: !!t[2], color: i === lastB ? 'white' : '#000', fillColor: i === lastB ? HEAD : null },
-    { text: t[1], fontSize: 9, bold: !!t[2], alignment: 'right', color: i === lastB ? 'white' : '#000', fillColor: i === lastB ? HEAD : null }]) }, layout: { defaultBorder: false, paddingTop: () => 2, paddingBottom: () => 2 } }], margin: [0, 6, 0, 6] });
-
-  m.texte.forEach(t => c.push({ text: t, fontSize: 8, margin: [0, 0, 0, 2] }));
-  if (m.zahlung.trim()) c.push({ text: m.zahlung, fontSize: 8, margin: [0, 0, 0, 2] });
-  c.push({ text: m.gruss, fontSize: 8, margin: [0, 1, 0, 0] });
-  c.push({ text: m.F.name + '\n' + m.F.unterzeichner, fontSize: 8.5, margin: [0, 8, 0, 0] });
-  return c;
-}
-
-function pdfSign(m) {
-  const line = (label) => ({ stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 200, y2: 0, lineWidth: 0.6 }], margin: [0, 18, 0, 2] }, { text: label, fontSize: 7.5, color: '#555' }] });
-  const cols = { columns: [
-    { width: '*', stack: [{ text: m.F.name + '\n' + m.F.unterzeichner, fontSize: 8.5, margin: [0, 4, 0, 0] }, line('Verkäufer')] },
-    { width: '*', stack: [{ text: ' \n ', fontSize: 8.5, margin: [0, 4, 0, 0] }, line(m.gesondert ? 'Käufer (auch für die gesonderte Vereinbarung zur Gewährleistung)' : 'Käufer')] }
-  ], unbreakable: true };
-  return cols;
-}
-
-function pdfAgb(agb) {
-  const items = agb.map(p => ({ text: p.t, fontSize: p.h ? 6 : 5.5, bold: p.h, margin: [0, p.h ? 2.5 : 0, 0, 1], alignment: 'justify', lineHeight: 1.0 }));
-  return [{ text: 'Allgemeine Geschäftsbedingungen für den Verkauf von Kraftfahrzeugen', bold: true, fontSize: 8.5, margin: [0, 0, 0, 5], pageBreak: 'before' },
-    { columns: [{ stack: items.slice(0, SPLIT(agb)) }, { stack: items.slice(SPLIT(agb)) }], columnGap: 14 }];
-}
-function SPLIT(agb) {
-  const total = agb.reduce((a, p) => a + p.t.length + 60, 0); let acc = 0;
-  for (let i = 0; i < agb.length; i++) { acc += agb[i].t.length + 60; if (acc > total / 2) return i + 1; }
-  return agb.length;
-}
-
-function pdfDoc(content, m, icons) {
-  return {
-    pageSize: 'A4', pageMargins: [40, 30, 40, 72],
-    info: { title: 'Rechnung ' + m.inv.nr, author: m.F.name },
-    defaultStyle: { font: 'Roboto', fontSize: 9, lineHeight: 1.1 },
-    footer: () => pdfFooter(m.F, icons),
-    content
-  };
-}
-
-function buildInvoicePdf(m, S, icons, agb) {
-  const content = pdfInvoiceContent(m);
-  if (S.agbAnhaengen && agb) content.push(...pdfAgb(agb));
-  return pdfDoc(content, m, icons);
+function metaRows(m, title, nrLabel, nr, datum) {
+  const G = m.G, inv = m.inv;
+  const meta = [[G.L(nrLabel), nr], [G.L(title === 'RECHNUNG' || title === 'STORNORECHNUNG' || title === 'GUTSCHRIFT' ? 'Rechnungsdatum:' : 'Datum:'), dateShort(datum || inv.datum)]];
+  if (title === 'RECHNUNG') meta.push([G.L('Lieferdatum:'), dateShort(inv.lieferdatum || inv.datum)]);
+  return meta;
 }
 
 function kautionTexte(m) {
-  const inv = m.inv, F = m.F;
-  const l = [];
-  l.push(`Bezug: Rechnung Nr. ${inv.nr} vom ${dateShort(inv.datum)} · ${inv.fz.marke || ''} ${inv.fz.modell || ''} · FIN ${inv.fz.fin || '—'}`);
-  l.push('Die Kaution ist eine Sicherheitsleistung und unterliegt nicht der Umsatzsteuer. Sie sichert die Umsatzsteuer, die anfällt, wenn die steuerfreie Lieferung nicht nachgewiesen wird.');
-  const nach = m.T.mode === 'igl'
-    ? [`Foto oder Kopie der neuen Zulassungsbescheinigung aus ${m.land} (mit Fahrgestellnummer ${inv.fz.fin || ''})`, 'die unterschriebene Gelangensbestätigung (Anlage)']
-    : ['den Ausfuhrnachweis (Ausgangsvermerk der Zollstelle / ATLAS)', `Foto oder Kopie der Zulassung bzw. Verzollung in ${m.land} (falls vorhanden)`];
+  const inv = m.inv, F = m.F, G = m.G, lx = G.land(m.land);
+  const igl = m.T.mode === 'igl';
+  const T2 = (de, fr, en) => ({ t: de, x: G.X({ fr, en }) });
+  const fz = `${inv.fz.marke || ''} ${inv.fz.modell || ''}`.trim();
   return {
-    intro: l,
-    nachweise: nach,
-    frist: `Bitte senden Sie die Nachweise bis spätestens ${dateDE(m.frist)} an ${F.email} oder per WhatsApp an ${F.mobil}. Die Kaution wird nach Eingang der vollständigen Nachweise in voller Höhe auf das Konto des Käufers zurückerstattet.`,
-    folge: 'Liegen die Nachweise bis zu diesem Datum nicht vor, wird die Lieferung als steuerpflichtig behandelt. Die Kaution wird dann mit der geschuldeten Umsatzsteuer verrechnet und die Rechnung entsprechend berichtigt.',
-    konto: `Erstattung auf IBAN: ${inv.kunde.iban || '______________________________________'}   Kontoinhaber: ${inv.kunde.kontoinhaber || inv.kunde.name || inv.kunde.firma || '____________________'}`
+    intro: [
+      T2(`Bezug: Rechnung Nr. ${inv.nr} vom ${dateShort(inv.datum)} · ${fz} · FIN ${inv.fz.fin || '—'}`, `Référence : facture n° ${inv.nr} du ${dateShort(inv.datum)} · ${fz} · VIN ${inv.fz.fin || '—'}`, `Reference: invoice no. ${inv.nr} dated ${dateShort(inv.datum)} · ${fz} · VIN ${inv.fz.fin || '—'}`),
+      T2('Die Kaution ist eine Sicherheitsleistung und unterliegt nicht der Umsatzsteuer. Sie sichert die Umsatzsteuer, die anfällt, wenn die steuerfreie Lieferung nicht nachgewiesen wird.',
+        'La caution est une garantie et n’est pas soumise à la TVA. Elle couvre la TVA due si la livraison exonérée n’est pas justifiée.', 'The deposit is a security and is not subject to VAT. It secures the VAT that becomes due if the tax-exempt supply is not proven.')
+    ],
+    pos: T2(`Kaution (Sicherheitsleistung) zu Rechnung Nr. ${inv.nr}, nicht umsatzsteuerbar`, `Caution (garantie) pour la facture n° ${inv.nr}, hors champ de la TVA`, `Security deposit for invoice no. ${inv.nr}, not subject to VAT`),
+    nachHead: T2('Die Kaution wird zurückerstattet, sobald uns folgende Nachweise vorliegen:', 'La caution sera remboursée dès réception des justificatifs suivants :', 'The deposit will be refunded as soon as we have received the following proof:'),
+    nachweise: igl
+      ? [T2(`Foto oder Kopie der neuen Zulassungsbescheinigung aus ${m.land} (mit Fahrgestellnummer ${inv.fz.fin || ''})`, `photo ou copie du nouveau certificat d’immatriculation de/du ${lx} (avec le n° de châssis ${inv.fz.fin || ''})`, `photo or copy of the new registration certificate from ${lx} (showing VIN ${inv.fz.fin || ''})`),
+        T2('die unterschriebene Gelangensbestätigung (Anlage)', 'l’attestation d’arrivée signée (annexe)', 'the signed entry certificate (attached)')]
+      : [T2('den Ausfuhrnachweis (Ausgangsvermerk der Zollstelle / ATLAS)', 'la preuve d’exportation (visa de sortie de la douane / ATLAS)', 'proof of export (customs exit endorsement / ATLAS)'),
+        T2(`Foto oder Kopie der Zulassung bzw. Verzollung in ${m.land} (falls vorhanden)`, `photo ou copie de l’immatriculation ou du dédouanement en/au ${lx} (si disponible)`, `photo or copy of registration or customs clearance in ${lx} (if available)`)],
+    frist: T2(`Bitte senden Sie die Nachweise bis spätestens ${dateDE(m.frist)} an ${F.email} oder per WhatsApp an ${F.mobil}. Die Kaution wird nach Eingang der vollständigen Nachweise in voller Höhe auf das Konto des Käufers zurückerstattet.`,
+      `Veuillez envoyer les justificatifs au plus tard le ${dateShort(m.frist)} à ${F.email} ou par WhatsApp au ${F.mobil}. La caution sera intégralement remboursée sur le compte de l’acheteur après réception de tous les justificatifs.`,
+      `Please send the proof by ${dateShort(m.frist)} at the latest to ${F.email} or via WhatsApp to ${F.mobil}. The deposit will be refunded in full to the buyer’s account once all proof has been received.`),
+    folge: T2('Liegen die Nachweise bis zu diesem Datum nicht vor, wird die Lieferung als steuerpflichtig behandelt. Die Kaution wird dann mit der geschuldeten Umsatzsteuer verrechnet und die Rechnung entsprechend berichtigt.',
+      'À défaut de justificatifs à cette date, la livraison sera traitée comme imposable. La caution sera alors imputée sur la TVA due et la facture rectifiée en conséquence.',
+      'If the proof is not received by this date, the supply will be treated as taxable. The deposit will then be offset against the VAT due and the invoice corrected accordingly.'),
+    konto: { t: `Erstattung auf IBAN: ${inv.kunde.iban || '______________________________________'}   Kontoinhaber: ${inv.kunde.kontoinhaber || inv.kunde.name || inv.kunde.firma || '____________________'}`, x: G.on ? (G.lang === 'fr' ? 'Remboursement sur IBAN / titulaire du compte' : 'Refund to IBAN / account holder') : null }
   };
 }
 
@@ -357,38 +347,184 @@ function gbTexte(m) {
   };
 }
 
+function erstattungTexte(m, am) {
+  const inv = m.inv, G = m.G, lx = G.land(m.land);
+  const T2 = (de, fr, en) => ({ t: de, x: G.X({ fr, en }) });
+  const kd = inv.kaution || {};
+  return {
+    nr: m.kautionNr + '-E',
+    head: `KAUTIONSERSTATTUNG NR. ${m.kautionNr}-E`,
+    intro: [
+      T2(`Bezug: Kautionsrechnung Nr. ${m.kautionNr} und Rechnung Nr. ${inv.nr} vom ${dateShort(inv.datum)} · ${inv.fz.marke || ''} ${inv.fz.modell || ''} · FIN ${inv.fz.fin || '—'}`,
+        `Référence : facture de caution n° ${m.kautionNr} et facture n° ${inv.nr} du ${dateShort(inv.datum)} · VIN ${inv.fz.fin || '—'}`,
+        `Reference: deposit invoice no. ${m.kautionNr} and invoice no. ${inv.nr} dated ${dateShort(inv.datum)} · VIN ${inv.fz.fin || '—'}`),
+      m.T.mode === 'igl'
+        ? T2(`Die Nachweise über das Verbringen des Fahrzeugs nach ${m.land} (neue Zulassung bzw. Gelangensbestätigung) liegen uns vor. Die Kaution wird hiermit in voller Höhe erstattet.`,
+          `Nous avons reçu les justificatifs du transfert du véhicule en/au ${lx}. La caution est intégralement remboursée.`, `We have received proof that the vehicle was transported to ${lx}. The deposit is hereby refunded in full.`)
+        : T2(`Der Ausfuhrnachweis für das Fahrzeug liegt uns vor. Die Kaution wird hiermit in voller Höhe erstattet.`,
+          `Nous avons reçu la preuve d’exportation du véhicule. La caution est intégralement remboursée.`, `We have received proof of export for the vehicle. The deposit is hereby refunded in full.`)
+    ],
+    pos: T2(`Erstattung der Kaution gemäß Kautionsrechnung Nr. ${m.kautionNr}`, `Remboursement de la caution selon la facture n° ${m.kautionNr}`, `Refund of deposit as per deposit invoice no. ${m.kautionNr}`),
+    zahl: T2(`Die Erstattung erfolgt am ${dateShort(am)} auf das Konto IBAN ${inv.kunde.iban || '____________________________'} (${inv.kunde.kontoinhaber || inv.kunde.name || inv.kunde.firma || ''}).`,
+      `Le remboursement est effectué le ${dateShort(am)} sur le compte IBAN ${inv.kunde.iban || '…'}.`, `The refund is made on ${dateShort(am)} to IBAN ${inv.kunde.iban || '…'}.`)
+  };
+}
+
+/* ---------- PDF (pdfmake) ---------- */
+const BLUE = '#1F7BC0', HEAD = '#5B8FD6', GREY = '#9a9a9a';
+// Text mit optionaler Übersetzung darunter (kursiv, grau)
+const pt = (it, size, margin) => it.x
+  ? { stack: [{ text: it.t, fontSize: size }, { text: it.x, fontSize: size - 0.6, italics: true, color: '#555', lineHeight: 1.0 }], margin: margin || [0, 0, 0, 2] }
+  : { text: it.t, fontSize: size, margin: margin || [0, 0, 0, 2] };
+
+function pdfFooter(F, icons) {
+  const cell = (i, lines) => ({ stack: [{ image: icons[i], width: 22, alignment: 'center', margin: [0, 0, 0, 3] }, { text: lines.join('\n'), alignment: 'center', fontSize: 7 }] });
+  return {
+    margin: [40, 0, 40, 0],
+    stack: [
+      { canvas: [{ type: 'line', x1: 0, y1: 11, x2: 515, y2: 11, lineWidth: 1.2, lineColor: BLUE }], margin: [0, 0, 0, -11] },
+      { columns: [cell(0, [F.name, F.strasse, F.plzort]), cell(1, [F.tel, F.mobil, F.email]), cell(2, [F.bank, F.iban, 'BIC: ' + F.bic]), cell(3, ['USt-IdNr.: ' + F.ustid, 'Geschäftsführer:', F.gf])] }
+    ]
+  };
+}
+
+function pdfHead(m, title, nrLabel, nr, datum) {
+  const inv = m.inv, F = m.F, G = m.G;
+  const meta = metaRows(m, title, nrLabel, nr, datum);
+  return [
+    { text: G.L(title), fontSize: G.on ? 22 : 26, color: GREY, margin: [0, 0, 0, 2] },
+    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 1.5, lineColor: BLUE }], margin: [0, 0, 0, 12] },
+    { text: `${F.name} – ${F.strasse} - ${F.plzort}`, fontSize: 6.5, bold: true, color: BLUE, margin: [0, 0, 0, 6] },
+    { columns: [
+      { width: '*', stack: kundeLines(inv).map(t => ({ text: t, fontSize: 9.5, margin: [0, 0, 0, 2] })) },
+      { width: 'auto', table: { body: meta.map(r => [{ text: r[0], bold: true, alignment: 'right', fontSize: 9 }, { text: r[1], fontSize: 9 }]) }, layout: 'noBorders' }
+    ] },
+    { text: dateDE(datum || inv.datum), alignment: 'right', fontSize: 9, margin: [0, 6, 0, 6] }
+  ];
+}
+
+function pdfTotals(m, totals) {
+  const lastB = totals.map(t => !!t[2]).lastIndexOf(true);
+  return { columns: [{ width: '*', text: '' }, { width: m.G.on ? 300 : 230, table: { widths: ['*', 72], body: totals.map((t, i) => [
+    { text: t[0], fontSize: 9, bold: !!t[2], color: i === lastB ? 'white' : '#000', fillColor: i === lastB ? HEAD : null },
+    { text: t[1], fontSize: 9, bold: !!t[2], alignment: 'right', color: i === lastB ? 'white' : '#000', fillColor: i === lastB ? HEAD : null }]) }, layout: { defaultBorder: false, paddingTop: () => 2, paddingBottom: () => 2 } }], margin: [0, 6, 0, 6] };
+}
+
+function pdfInvoiceContent(m) {
+  const inv = m.inv, G = m.G;
+  const c = [];
+  const fs = G.on ? 7.2 : 8;
+  c.push(...pdfHead(m, m.title, m.nrLabel, inv.nr));
+  c.push({ text: G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
+  if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) c.push(pt(s, 9, [0, 0, 0, 5])); }
+  if (m.anrede.t.trim()) c.push(pt(m.anrede, 9.5, [0, 0, 0, 3]));
+  if (m.intro.t.trim()) c.push(pt(m.intro, 9.5, [0, 0, 0, 6]));
+
+  const showNetto = m.T.mode === 'regel';
+  const hdr = ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) => ({ text: G.L2(t), bold: true, color: i >= 3 ? '#000' : 'white', fillColor: i >= 3 ? '#d9d9d9' : HEAD, alignment: i === 1 ? 'center' : (i >= 2 ? 'right' : 'left'), fontSize: G.on ? 8 : 9 }));
+  const body = [hdr];
+  m.pos.forEach((p, i) => {
+    const desc = p.single ? { text: p.rows[0][0], fontSize: 9 } : { table: { widths: [G.on ? 120 : 72, '*'], body: p.rows.map(r => [{ text: G.L(r[0]), fontSize: G.on ? 8.3 : 9 }, { text: r[1], fontSize: 9 }]) }, layout: { defaultBorder: false, paddingTop: () => 1, paddingBottom: () => 1, paddingLeft: () => 0 } };
+    const v = eur(showNetto ? p.netto : p.betrag);
+    body.push([{ text: String(i + 1), fontSize: 9, alignment: 'center' }, desc, { text: '1', fontSize: 9, alignment: 'right' }, { text: v, fontSize: 9, alignment: 'right' }, { text: v, fontSize: 9, alignment: 'right' }]);
+  });
+  c.push({ table: { headerRows: 1, widths: [28, '*', 40, 75, 75], body }, layout: { hLineWidth: (i, n) => (i === 1 || i === n.table.body.length) ? 1 : 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3 } });
+  c.push(pdfTotals(m, m.totals));
+
+  m.texte.filter(t => t.k !== 'storno').forEach(t => c.push(pt(t, fs)));
+  if (m.zahlung.t.trim()) c.push(pt(m.zahlung, fs));
+  if (m.gruss.t.trim()) c.push(pt(m.gruss, fs, [0, 1, 0, 0]));
+  c.push({ text: m.F.name + '\n' + m.F.unterzeichner, fontSize: 8.5, margin: [0, G.on ? 4 : 8, 0, 0] });
+  return c;
+}
+
+function pdfSign(m) {
+  const G = m.G;
+  const line = (label) => ({ stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 200, y2: 0, lineWidth: 0.6 }], margin: [0, 18, 0, 2] }, { text: label, fontSize: 7.5, color: '#555' }] });
+  return { columns: [
+    { width: '*', stack: [{ text: m.F.name + '\n' + m.F.unterzeichner, fontSize: 8.5, margin: [0, 4, 0, 0] }, line(G.L('Verkäufer'))] },
+    { width: '*', stack: [{ text: ' \n ', fontSize: 8.5, margin: [0, 4, 0, 0] }, line(G.L('Käufer'))] }
+  ], unbreakable: true };
+}
+
+function pdfAgb(agb) {
+  const items = agb.map(p => ({ text: p.t, fontSize: p.h ? 6 : 5.5, bold: p.h, margin: [0, p.h ? 2.5 : 0, 0, 1], alignment: 'justify', lineHeight: 1.0 }));
+  return [{ text: 'Allgemeine Geschäftsbedingungen für den Verkauf von Kraftfahrzeugen', bold: true, fontSize: 8.5, margin: [0, 0, 0, 5], pageBreak: 'before' },
+    { columns: [{ stack: items.slice(0, SPLIT(agb)) }, { stack: items.slice(SPLIT(agb)) }], columnGap: 14 }];
+}
+function SPLIT(agb) {
+  const total = agb.reduce((a, p) => a + p.t.length + 60, 0); let acc = 0;
+  for (let i = 0; i < agb.length; i++) { acc += agb[i].t.length + 60; if (acc > total / 2) return i + 1; }
+  return agb.length;
+}
+
+function pdfDoc(content, m, icons, title) {
+  return {
+    pageSize: 'A4', pageMargins: [40, 30, 40, 72],
+    info: { title: title || ('Rechnung ' + m.inv.nr), author: m.F.name },
+    defaultStyle: { font: 'Roboto', fontSize: 9, lineHeight: 1.1 },
+    footer: () => pdfFooter(m.F, icons),
+    content
+  };
+}
+
+function buildInvoicePdf(m, S, icons, agb) {
+  const content = pdfInvoiceContent(m);
+  if (S.agbAnhaengen && agb && !m.art) content.push(...pdfAgb(agb));
+  return pdfDoc(content, m, icons);
+}
+
+function pdfSimpleTable(m, posItem, betrag, totalLabel) {
+  const G = m.G;
+  return { table: { widths: [G.on ? 40 : 28, '*', 90], body: [
+    ['Pos.', 'Bezeichnung', 'Betrag'].map((t, i) => ({ text: G.L(t), bold: true, color: 'white', fillColor: HEAD, fontSize: 9, alignment: i === 2 ? 'right' : 'left' })),
+    [{ text: '1', fontSize: 9 }, pt(posItem, 9, [0, 0, 0, 0]), { text: eur(betrag), fontSize: 9, alignment: 'right' }],
+    [{ text: '', fillColor: HEAD }, { text: G.L(totalLabel), bold: true, color: 'white', fillColor: HEAD, fontSize: 9 }, { text: eur(betrag), bold: true, color: 'white', fillColor: HEAD, fontSize: 9, alignment: 'right' }]
+  ] }, layout: { defaultBorder: false, paddingTop: () => 4, paddingBottom: () => 4 }, margin: [0, 6, 0, 12] };
+}
+
 function buildKautionPdf(m, S, icons) {
-  const inv = m.inv;
-  const k = kautionTexte(m);
+  const G = m.G, k = kautionTexte(m);
   const c = pdfHead(m, 'KAUTION', 'Kaution Nr.:', m.kautionNr);
-  c.push({ text: 'KAUTIONSRECHNUNG NR. ' + m.kautionNr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 10] });
-  k.intro.forEach(t => c.push({ text: t, fontSize: 9, margin: [0, 0, 0, 5] }));
-  c.push({ table: { widths: [28, '*', 90], body: [
-    ['Pos.', 'Bezeichnung', 'Betrag'].map((t, i) => ({ text: t, bold: true, color: 'white', fillColor: HEAD, fontSize: 9, alignment: i === 2 ? 'right' : 'left' })),
-    [{ text: '1', fontSize: 9 }, { text: `Kaution (Sicherheitsleistung) zu Rechnung Nr. ${inv.nr}, nicht umsatzsteuerbar`, fontSize: 9 }, { text: eur(m.kautionBetrag), fontSize: 9, alignment: 'right' }],
-    [{ text: '', fillColor: HEAD }, { text: 'Kaution gesamt', bold: true, color: 'white', fillColor: HEAD, fontSize: 9 }, { text: eur(m.kautionBetrag), bold: true, color: 'white', fillColor: HEAD, fontSize: 9, alignment: 'right' }]
-  ] }, layout: { defaultBorder: false, paddingTop: () => 4, paddingBottom: () => 4 }, margin: [0, 6, 0, 12] });
-  c.push({ text: 'Die Kaution wird zurückerstattet, sobald uns folgende Nachweise vorliegen:', bold: true, fontSize: 9, margin: [0, 0, 0, 4] });
-  c.push({ ol: k.nachweise.map(t => ({ text: t, fontSize: 9 })), margin: [0, 0, 0, 6] });
-  [k.frist, k.folge, k.konto].forEach(t => c.push({ text: t, fontSize: 9, margin: [0, 0, 0, 6] }));
-  c.push(pdfSign({ ...m, gesondert: false }));
+  c.push({ text: G.L('KAUTION') + ' NR. ' + m.kautionNr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 10] });
+  k.intro.forEach(t => c.push(pt(t, 9, [0, 0, 0, 5])));
+  c.push(pdfSimpleTable(m, k.pos, m.kautionBetrag, 'Kaution gesamt'));
+  c.push({ ...pt(k.nachHead, 9, [0, 0, 0, 4]), bold: true });
+  c.push({ ol: k.nachweise.map(t => pt(t, 9, [0, 0, 0, 1])), margin: [0, 0, 0, 6] });
+  [k.frist, k.folge, k.konto].forEach(t => c.push(pt(t, 9, [0, 0, 0, 6])));
+  c.push(pdfSign(m));
   if (m.T.mode === 'igl') {
     const g = gbTexte(m);
     c.push({ text: g.titel, bold: true, fontSize: 13, color: BLUE, pageBreak: 'before', margin: [0, 0, 0, 4] });
     c.push({ text: g.sub, fontSize: 8, color: '#444', margin: [0, 0, 0, 12] });
     c.push({ table: { widths: [200, '*'], body: g.rows.map(r => [{ text: r[0], fontSize: 8.5, bold: true }, { text: r[1], fontSize: 9 }]) }, layout: { hLineColor: () => '#bbb', vLineColor: () => '#bbb', paddingTop: () => 6, paddingBottom: () => 6 } });
   }
-  return pdfDoc(c, m, icons);
+  return pdfDoc(c, m, icons, 'Kaution ' + m.kautionNr);
+}
+
+function buildErstattungPdf(m, S, icons, am) {
+  const G = m.G, e = erstattungTexte(m, am);
+  const c = pdfHead(m, 'ERSTATTUNG', 'Kaution Nr.:', e.nr, am);
+  c.push({ text: e.head, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 10] });
+  e.intro.forEach(t => c.push(pt(t, 9, [0, 0, 0, 5])));
+  c.push(pdfSimpleTable(m, e.pos, m.kautionBetrag, 'Erstattungsbetrag'));
+  c.push(pt(e.zahl, 9, [0, 0, 0, 10]));
+  c.push({ text: 'Mit freundlichen Grüßen\n' + m.F.name + '\n' + m.F.unterzeichner, fontSize: 9 });
+  return pdfDoc(c, m, icons, 'Kautionserstattung ' + e.nr);
 }
 
 /* ---------- Word (docx) ---------- */
 function buildDocxCommon(D, m, icons) {
-  const { Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType, ImageRun, Footer, TabStopType } = D;
-  const F = m.F;
+  const { Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType, ImageRun, Footer } = D;
+  const F = m.F, G = m.G;
   const NB = { top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }, right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' } };
   const noBorders = { ...NB, insideHorizontal: NB.top, insideVertical: NB.top };
-  const P = (text, o = {}) => new Paragraph({ alignment: o.align, spacing: { after: o.after ?? 60, before: o.before ?? 0 }, keepNext: o.keepNext,
-    children: String(text).split('\n').map((t, i) => new TextRun({ text: t, break: i ? 1 : 0, bold: o.bold, color: o.color, size: o.size ?? 18, font: 'Arial' })) });
+  const runs = (text, o) => String(text).split('\n').map((t, i) => new TextRun({ text: t, break: i ? 1 : 0, bold: o.bold, italics: o.italics, color: o.color, size: o.size ?? 18, font: 'Arial' }));
+  const P = (text, o = {}) => new Paragraph({ alignment: o.align, spacing: { after: o.after ?? 60, before: o.before ?? 0 }, keepNext: o.keepNext, children: runs(text, o) });
+  // Absatz mit Übersetzung (kursiv) darunter
+  const PX = (it, o = {}) => it.x
+    ? new Paragraph({ alignment: o.align, spacing: { after: o.after ?? 60, before: o.before ?? 0 }, children: [...runs(it.t, o), new TextRun({ text: '', break: 1 }), ...runs(it.x, { ...o, italics: true, color: '555555', size: (o.size ?? 18) - 1 })] })
+    : P(it.t, o);
   const cell = (children, o = {}) => new TableCell({ children: Array.isArray(children) ? children : [children], width: o.w ? { size: o.w, type: WidthType.DXA } : undefined,
     shading: o.fill ? { type: ShadingType.CLEAR, color: 'auto', fill: o.fill } : undefined, borders: o.borders || NB, margins: { top: 50, bottom: 50, left: 80, right: 80 } });
   const b64 = s => s.split(',')[1];
@@ -405,97 +541,104 @@ function buildDocxCommon(D, m, icons) {
     ] })] })
   ] });
 
-  function head(title, nrLabel, nr) {
+  function head(title, nrLabel, nr, datum) {
     const inv = m.inv;
-    const meta = [[nrLabel, nr], [title === 'KAUTION' ? 'Datum:' : 'Rechnungsdatum:', dateShort(inv.datum)]];
-    if (title === 'RECHNUNG') meta.push(['Lieferdatum:', dateShort(inv.lieferdatum || inv.datum)]);
-    if (inv.kunde.kdnr) meta.push(['Kunden-Nr.:', inv.kunde.kdnr]);
+    const meta = metaRows(m, title, nrLabel, nr, datum);
     const kl = kundeLines(inv);
     const rows = Math.max(kl.length, meta.length);
     return [
-      new Paragraph({ spacing: { after: 60 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: '1F7BC0', space: 4 } }, children: [new TextRun({ text: title, size: 60, color: '9A9A9A', font: 'Arial' })] }),
-      P(`${F.name} – ${F.strasse} - ${F.plzort}`, { bold: true, color: '1F7BC0', size: 13, before: 240, after: 120 }),
+      new Paragraph({ spacing: { after: 60 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: '1F7BC0', space: 4 } }, children: [new TextRun({ text: G.L(title), size: G.on ? 48 : 60, color: '9A9A9A', font: 'Arial' })] }),
+      P(`${F.name} – ${F.strasse} - ${F.plzort}`, { bold: true, color: '1F7BC0', size: 13, before: G.on ? 120 : 240, after: G.on ? 60 : 120 }),
       new Table({ width: { size: 9600, type: WidthType.DXA }, borders: noBorders, rows: Array.from({ length: rows }, (_, i) => new TableRow({ children: [
-        cell(P(kl[i] || '', { size: 19 }), { w: 5600 }),
-        cell(P(meta[i] ? meta[i][0] : '', { bold: true, align: AlignmentType.RIGHT }), { w: 2200 }),
+        cell(P(kl[i] || '', { size: 19, after: G.on ? 0 : 60 }), { w: 5200 }),
+        cell(P(meta[i] ? meta[i][0] : '', { bold: true, align: AlignmentType.RIGHT }), { w: 2600 }),
         cell(P(meta[i] ? meta[i][1] : ''), { w: 1800 })
       ] })) }),
-      P(dateDE(inv.datum), { align: AlignmentType.RIGHT, before: 240, after: 200 })
+      P(dateDE(datum || inv.datum), { align: AlignmentType.RIGHT, before: G.on ? 120 : 240, after: G.on ? 120 : 200 })
     ];
   }
-  function sign(gesondert) {
-    const t = new Table({ width: { size: 9600, type: WidthType.DXA }, borders: noBorders, rows: [
+  function sign() {
+    return new Table({ width: { size: 9600, type: WidthType.DXA }, borders: noBorders, rows: [
       new TableRow({ children: [cell(P(F.name + '\n' + F.unterzeichner, { size: 18 }), { w: 4800 }), cell(P(''), { w: 4800 })] }),
       new TableRow({ children: [cell(P('\n\n'), { w: 4800 }), cell(P('\n\n'), { w: 4800 })] }),
       new TableRow({ children: [
-        cell(P('Verkäufer', { size: 15, color: '555555' }), { w: 4800, borders: { ...NB, top: { style: BorderStyle.SINGLE, size: 4, color: '000000' } } }),
-        cell(P(gesondert ? 'Käufer (auch für die gesonderte Vereinbarung zur Gewährleistung)' : 'Käufer', { size: 15, color: '555555' }), { w: 4800, borders: { ...NB, top: { style: BorderStyle.SINGLE, size: 4, color: '000000' } } })
+        cell(P(G.L('Verkäufer'), { size: 15, color: '555555' }), { w: 4800, borders: { ...NB, top: { style: BorderStyle.SINGLE, size: 4, color: '000000' } } }),
+        cell(P(G.L('Käufer'), { size: 15, color: '555555' }), { w: 4800, borders: { ...NB, top: { style: BorderStyle.SINGLE, size: 4, color: '000000' } } })
       ] })
     ] });
-    return t;
   }
-  return { P, cell, NB, noBorders, footer, head, sign };
+  function totalsTable(totals) {
+    const last = totals.map(x => !!x[2]).lastIndexOf(true);
+    return new Table({ width: { size: G.on ? 5600 : 4600, type: WidthType.DXA }, alignment: AlignmentType.RIGHT, borders: noBorders, rows: totals.map((t, i) => { const L = i === last; return new TableRow({ children: [
+      cell(P(t[0], { bold: !!t[2], color: L ? 'FFFFFF' : '000000' }), { w: G.on ? 3800 : 2800, fill: L ? '5B8FD6' : undefined }),
+      cell(P(t[1], { bold: !!t[2], color: L ? 'FFFFFF' : '000000', align: AlignmentType.RIGHT }), { w: 1800, fill: L ? '5B8FD6' : undefined })] }); }) });
+  }
+  function simpleTable(posItem, betrag, totalLabel) {
+    const W = [600, 7200, 1800];
+    return new Table({ width: { size: 9600, type: WidthType.DXA }, borders: noBorders, rows: [
+      new TableRow({ children: ['Pos.', 'Bezeichnung', 'Betrag'].map((t, i) => cell(P(G.L(t), { bold: true, color: 'FFFFFF', align: i === 2 ? AlignmentType.RIGHT : AlignmentType.LEFT }), { w: W[i], fill: '5B8FD6' })) }),
+      new TableRow({ children: [cell(P('1'), { w: W[0] }), cell(PX(posItem), { w: W[1] }), cell(P(eur(betrag), { align: AlignmentType.RIGHT }), { w: W[2] })] }),
+      new TableRow({ children: [cell(P(''), { w: W[0], fill: '5B8FD6' }), cell(P(G.L(totalLabel), { bold: true, color: 'FFFFFF' }), { w: W[1], fill: '5B8FD6' }), cell(P(eur(betrag), { bold: true, color: 'FFFFFF', align: AlignmentType.RIGHT }), { w: W[2], fill: '5B8FD6' })] })
+    ] });
+  }
+  return { P, PX, cell, NB, noBorders, footer, head, sign, totalsTable, simpleTable };
 }
 
 const DOCX_PAGE = { page: { size: { width: 11906, height: 16838 }, margin: { top: 720, bottom: 1500, left: 1150, right: 1150, footer: 300 } } };
+const docOf = (D, m, title, sections) => new D.Document({ creator: m.F.name, title, styles: { default: { document: { run: { font: 'Arial', size: 18 } } } }, sections });
 
 function buildInvoiceDocx(D, m, S, icons, agb) {
-  const { Document, Table, TableRow, WidthType, AlignmentType, BorderStyle, Paragraph, TextRun } = D;
+  const { Table, TableRow, WidthType, AlignmentType, BorderStyle, Paragraph, TextRun } = D;
   const X = buildDocxCommon(D, m, icons);
-  const { P, cell, NB, noBorders } = X;
-  const inv = m.inv;
+  const { P, PX, cell, NB, noBorders } = X;
+  const inv = m.inv, G = m.G;
+  const fsz = G.on ? 15 : 17;
   const ch = [];
-  ch.push(...X.head('RECHNUNG', 'Rechnung Nr.:', inv.nr));
-  ch.push(P('RECHNUNG NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
-  ch.push(P(m.anrede, { size: 20, after: 100 }));
-  ch.push(P(m.intro, { size: 20, after: 160 }));
+  ch.push(...X.head(m.title, m.nrLabel, inv.nr));
+  ch.push(P(G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
+  if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) ch.push(PX(s, { after: 120 })); }
+  if (m.anrede.t.trim()) ch.push(PX(m.anrede, { size: G.on ? 18 : 20, after: G.on ? 60 : 100 }));
+  if (m.intro.t.trim()) ch.push(PX(m.intro, { size: G.on ? 18 : 20, after: G.on ? 100 : 160 }));
   const showNetto = m.T.mode === 'regel';
   const W = [600, 5400, 800, 1400, 1400];
   const hdr = new TableRow({ tableHeader: true, children: ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) =>
-    cell(P(t, { bold: true, color: i >= 3 ? '000000' : 'FFFFFF', align: i >= 2 ? AlignmentType.RIGHT : (i === 1 ? AlignmentType.CENTER : AlignmentType.LEFT) }), { w: W[i], fill: i >= 3 ? 'D9D9D9' : '5B8FD6', borders: { ...NB, bottom: { style: BorderStyle.SINGLE, size: 8, color: '000000' } } })) });
+    cell(P(G.L2(t), { bold: true, size: G.on ? 16 : 18, color: i >= 3 ? '000000' : 'FFFFFF', align: i >= 2 ? AlignmentType.RIGHT : (i === 1 ? AlignmentType.CENTER : AlignmentType.LEFT) }), { w: W[i], fill: i >= 3 ? 'D9D9D9' : '5B8FD6', borders: { ...NB, bottom: { style: BorderStyle.SINGLE, size: 8, color: '000000' } } })) });
   const rows = [hdr];
   m.pos.forEach((p, i) => {
     const v = eur(showNetto ? p.netto : p.betrag);
-    const desc = p.single ? [P(p.rows[0][0])] : p.rows.map(r => new Paragraph({ spacing: { after: 40 }, tabStops: [{ type: 'left', position: 1600 }], children: [new TextRun({ text: r[0], size: 18, font: 'Arial' }), new TextRun({ text: '\t' + r[1], size: 18, font: 'Arial' })] }));
+    const desc = p.single ? [P(p.rows[0][0])] : p.rows.map(r => new Paragraph({ spacing: { after: 40 }, tabStops: [{ type: 'left', position: G.on ? 2500 : 1600 }], children: [new TextRun({ text: G.L(r[0]), size: G.on ? 16 : 18, font: 'Arial' }), new TextRun({ text: '\t' + r[1], size: 18, font: 'Arial' })] }));
     rows.push(new TableRow({ children: [cell(P(String(i + 1), { align: AlignmentType.CENTER }), { w: W[0] }), cell(desc, { w: W[1] }), cell(P('1', { align: AlignmentType.RIGHT }), { w: W[2] }), cell(P(v, { align: AlignmentType.RIGHT }), { w: W[3] }), cell(P(v, { align: AlignmentType.RIGHT }), { w: W[4] })] }));
   });
   ch.push(new Table({ width: { size: 9600, type: WidthType.DXA }, borders: { ...noBorders, bottom: { style: BorderStyle.SINGLE, size: 8, color: '000000' } }, rows }));
-  ch.push(P('', { after: 120 }));
-  ch.push(new Table({ width: { size: 4600, type: WidthType.DXA }, alignment: AlignmentType.RIGHT, borders: noBorders, rows: m.totals.map((t, i, all) => { const L = i === all.map(x => !!x[2]).lastIndexOf(true); return new TableRow({ children: [
-    cell(P(t[0], { bold: !!t[2], color: L ? 'FFFFFF' : '000000' }), { w: 2800, fill: L ? '5B8FD6' : undefined }),
-    cell(P(t[1], { bold: !!t[2], color: L ? 'FFFFFF' : '000000', align: AlignmentType.RIGHT }), { w: 1800, fill: L ? '5B8FD6' : undefined })] }); }) }));
-  ch.push(P('', { after: 120 }));
-  m.texte.forEach(t => ch.push(P(t, { size: 17, after: 50 })));
-  if (m.zahlung.trim()) ch.push(P(m.zahlung, { size: 17, after: 50 }));
-  ch.push(P(m.gruss, { size: 17, after: 120 }));
+  ch.push(P('', { after: G.on ? 0 : 120, size: G.on ? 10 : 18 }));
+  ch.push(X.totalsTable(m.totals));
+  ch.push(P('', { after: G.on ? 0 : 120, size: G.on ? 10 : 18 }));
+  m.texte.filter(t => t.k !== 'storno').forEach(t => ch.push(PX(t, { size: fsz, after: 50 })));
+  if (m.zahlung.t.trim()) ch.push(PX(m.zahlung, { size: fsz, after: 50 }));
+  if (m.gruss.t.trim()) ch.push(PX(m.gruss, { size: fsz, after: 120 }));
   ch.push(P(m.F.name + '\n' + m.F.unterzeichner, { size: 18, before: 120 }));
   const sections = [{ properties: DOCX_PAGE, footers: { default: X.footer }, children: ch }];
-  if (S.agbAnhaengen && agb) {
+  if (S.agbAnhaengen && agb && !m.art) {
     const a = [P('Allgemeine Geschäftsbedingungen für den Verkauf von Kraftfahrzeugen', { bold: true, size: 18, after: 100 })];
     agb.forEach(p => a.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 10, before: p.h ? 40 : 0, line: 128, lineRule: 'exact' }, children: [new TextRun({ text: p.t, size: p.h ? 11 : 10, bold: p.h, font: 'Arial' })] })));
     sections.push({ properties: { ...DOCX_PAGE, column: { space: 280, count: 2 } }, footers: { default: X.footer }, children: a });
   }
-  return new Document({ creator: m.F.name, title: 'Rechnung ' + inv.nr, styles: { default: { document: { run: { font: 'Arial', size: 18 } } } }, sections });
+  return docOf(D, m, G.L(m.title) + ' ' + inv.nr, sections);
 }
 
 function buildKautionDocx(D, m, S, icons) {
-  const { Document, Table, TableRow, WidthType, AlignmentType, BorderStyle } = D;
+  const { Table, TableRow, WidthType, BorderStyle } = D;
   const X = buildDocxCommon(D, m, icons);
-  const { P, cell, NB, noBorders } = X;
-  const inv = m.inv, k = kautionTexte(m);
+  const { P, PX, cell } = X;
+  const G = m.G, k = kautionTexte(m);
   const ch = [...X.head('KAUTION', 'Kaution Nr.:', m.kautionNr)];
-  ch.push(P('KAUTIONSRECHNUNG NR. ' + m.kautionNr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
-  k.intro.forEach(t => ch.push(P(t, { after: 80 })));
-  const W = [600, 7200, 1800];
-  ch.push(new Table({ width: { size: 9600, type: WidthType.DXA }, borders: noBorders, rows: [
-    new TableRow({ children: ['Pos.', 'Bezeichnung', 'Betrag'].map((t, i) => cell(P(t, { bold: true, color: 'FFFFFF', align: i === 2 ? AlignmentType.RIGHT : AlignmentType.LEFT }), { w: W[i], fill: '5B8FD6' })) }),
-    new TableRow({ children: [cell(P('1'), { w: W[0] }), cell(P(`Kaution (Sicherheitsleistung) zu Rechnung Nr. ${inv.nr}, nicht umsatzsteuerbar`), { w: W[1] }), cell(P(eur(m.kautionBetrag), { align: AlignmentType.RIGHT }), { w: W[2] })] }),
-    new TableRow({ children: [cell(P(''), { w: W[0], fill: '5B8FD6' }), cell(P('Kaution gesamt', { bold: true, color: 'FFFFFF' }), { w: W[1], fill: '5B8FD6' }), cell(P(eur(m.kautionBetrag), { bold: true, color: 'FFFFFF', align: AlignmentType.RIGHT }), { w: W[2], fill: '5B8FD6' })] })
-  ] }));
-  ch.push(P('Die Kaution wird zurückerstattet, sobald uns folgende Nachweise vorliegen:', { bold: true, before: 200 }));
-  k.nachweise.forEach((t, i) => ch.push(P(`${i + 1}. ${t}`)));
-  [k.frist, k.folge, k.konto].forEach(t => ch.push(P(t, { before: 80 })));
-  ch.push(X.sign(false));
+  ch.push(P(G.L('KAUTION') + ' NR. ' + m.kautionNr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
+  k.intro.forEach(t => ch.push(PX(t, { after: 80 })));
+  ch.push(X.simpleTable(k.pos, m.kautionBetrag, 'Kaution gesamt'));
+  ch.push(PX(k.nachHead, { bold: true, before: 200 }));
+  k.nachweise.forEach((t, i) => ch.push(PX({ t: `${i + 1}. ${t.t}`, x: t.x ? `${i + 1}. ${t.x}` : null })));
+  [k.frist, k.folge, k.konto].forEach(t => ch.push(PX(t, { before: 80 })));
+  ch.push(X.sign());
   const sections = [{ properties: DOCX_PAGE, footers: { default: X.footer }, children: ch }];
   if (m.T.mode === 'igl') {
     const g = gbTexte(m);
@@ -505,10 +648,50 @@ function buildKautionDocx(D, m, S, icons) {
     gc.push(new Table({ width: { size: 9600, type: WidthType.DXA }, rows: g.rows.map(r => new TableRow({ children: [cell(P(r[0], { bold: true, size: 17 }), { w: 3800, borders: B }), cell(P(r[1]), { w: 5800, borders: B })] })) }));
     sections.push({ properties: DOCX_PAGE, footers: { default: X.footer }, children: gc });
   }
-  return new Document({ creator: m.F.name, title: 'Kaution ' + m.kautionNr, styles: { default: { document: { run: { font: 'Arial', size: 18 } } } }, sections });
+  return docOf(D, m, 'Kaution ' + m.kautionNr, sections);
 }
 
-const API = { DEFAULT_SETTINGS, EU, DRITTLAND, TYPES, regionOf, suggestType, cents, eur, dateDE, dateShort, addDays, todayISO, fileBase, calc,
-  buildInvoicePdf, buildKautionPdf, buildInvoiceDocx, buildKautionDocx };
+function buildErstattungDocx(D, m, S, icons, am) {
+  const X = buildDocxCommon(D, m, icons);
+  const { P, PX } = X;
+  const e = erstattungTexte(m, am);
+  const ch = [...X.head('ERSTATTUNG', 'Kaution Nr.:', e.nr, am)];
+  ch.push(P(e.head, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
+  e.intro.forEach(t => ch.push(PX(t, { after: 80 })));
+  ch.push(X.simpleTable(e.pos, m.kautionBetrag, 'Erstattungsbetrag'));
+  ch.push(PX(e.zahl, { before: 160, after: 200 }));
+  ch.push(P('Mit freundlichen Grüßen\n' + m.F.name + '\n' + m.F.unterzeichner));
+  return docOf(D, m, 'Kautionserstattung ' + e.nr, [{ properties: DOCX_PAGE, footers: { default: X.footer }, children: ch }]);
+}
+
+/* ---------- Liste für den Steuerberater (CSV für Excel) ---------- */
+const STEUERART = { regel: 'steuerpflichtig 19 %', diff: 'Differenzbesteuerung § 25a', igl: 'innergem. Lieferung § 4 Nr. 1b / § 6a (steuerfrei)', ausfuhr: 'Ausfuhrlieferung § 4 Nr. 1a / § 6 (steuerfrei)' };
+function steuerberaterCSV(list, S, von, bis) {
+  const num = c => (c / 100).toFixed(2).replace('.', ',');
+  const q = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const rows = list.filter(a => a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
+  const out = [];
+  out.push(['Rechnungs-Nr.', 'Datum', 'Belegart', 'Bezug', 'Käufer', 'Firma', 'Land', 'USt-IdNr. Käufer', 'Verkaufsart', 'Steuerart', 'Netto', 'USt', 'Brutto', 'Kaution', 'Kaution Status', 'Marke', 'Modell', 'FIN', 'storniert durch'].join(';'));
+  const zm = {};
+  let sN = 0, sU = 0, sB = 0;
+  for (const a of rows) {
+    const m = calc(a, S);
+    sN += m.netto; sU += m.ust; sB += m.brutto;
+    if (m.T.mode === 'igl' && a.kunde.ustid) { const k = a.kunde.ustid.replace(/\s/g, '').toUpperCase(); zm[k] = zm[k] || { land: a.kunde.land, sum: 0 }; zm[k].sum += m.netto; }
+    out.push([a.nr, dateShort(a.datum), m.art === 'storno' ? 'Storno' : m.art === 'gutschrift' ? 'Gutschrift' : 'Rechnung', a.storno ? a.storno.zuNr : '', a.kunde.name, a.kunde.firma, a.kunde.land, a.kunde.ustid,
+      TYPES[a.typ].kurz, STEUERART[m.T.mode], num(m.netto), num(m.ust), num(m.brutto), m.kautionAn ? num(m.kautionBetrag) : '', m.kautionAn ? (a.kaution.status || 'offen') : '',
+      a.fz.marke, a.fz.modell, a.fz.fin, a.storniertDurch || ''].map(q).join(';'));
+  }
+  out.push(['', '', '', '', '', '', '', '', '', 'Summe', num(sN), num(sU), num(sB)].join(';'));
+  out.push('');
+  out.push('Zusammenfassende Meldung (innergemeinschaftliche Lieferungen, Summe netto je USt-IdNr.)');
+  out.push(['Länderkennzeichen', 'USt-IdNr. (ohne Länderkennzeichen)', 'Land', 'Summe Bemessungsgrundlage', 'Art'].join(';'));
+  for (const [id, z] of Object.entries(zm)) out.push([id.slice(0, 2), id.slice(2), z.land, num(z.sum), 'L (Lieferung)'].map(q).join(';'));
+  if (!Object.keys(zm).length) out.push('keine innergemeinschaftlichen Lieferungen im Zeitraum');
+  return '﻿' + out.join('\r\n');
+}
+
+const API = { DEFAULT_SETTINGS, EU, DRITTLAND, TYPES, SPRACHEN, regionOf, suggestType, cents, eur, dateDE, dateShort, addDays, todayISO, fileBase, calc,
+  buildInvoicePdf, buildKautionPdf, buildErstattungPdf, buildInvoiceDocx, buildKautionDocx, buildErstattungDocx, erstattungTexte, steuerberaterCSV };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.RS = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -74,6 +74,8 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 .tx .lab b{color:var(--txt);font-weight:600}
 .tx.changed textarea{border-color:#e0a100;background:#fffbea}
 .tx .chg{color:#a16207;font-size:11.5px;margin-left:6px}
+.nwlist a{display:block;margin-top:6px}
+.belegart{font-size:11.5px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -106,14 +108,18 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
       <label class="c4">Rechnungsdatum<input id="datum" type="date"></label>
       <label class="c4">Lieferdatum<input id="lieferdatum" type="date"></label>
     </div>
+    <div class="row">
+      <label class="c6">Sprache der Rechnung<select id="sprache"><option value="de">Deutsch</option><option value="fr">Deutsch + Französisch</option><option value="en">Deutsch + Englisch</option></select></label>
+      <label class="c6" id="grundBox" style="display:none">Grund der Gutschrift<input id="gs_grund" placeholder="z. B. Preisnachlass wegen Kratzer"></label>
+    </div>
     <div class="info" id="editinfo"></div>
   </div>
 
   <div class="card">
     <h2>Käufer</h2>
     <div class="row">
-      <label class="c6">Name<input id="k_name" autocomplete="off"></label>
-      <label class="c6">Firma (optional)<input id="k_firma" autocomplete="off"></label>
+      <label class="c6">Name<input id="k_name" autocomplete="off" list="kunden" placeholder="Tippen für Stammkunden …"></label>
+      <label class="c6">Firma (optional)<input id="k_firma" autocomplete="off" list="kunden"></label>
     </div>
     <div class="row">
       <label class="c6">Straße, Nr.<input id="k_strasse" autocomplete="off"></label>
@@ -128,7 +134,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
       <label class="c4">Telefon<input id="k_tel" autocomplete="off"></label>
       <label class="c4">E-Mail<input id="k_email" autocomplete="off"></label>
     </div>
-    <datalist id="laender"></datalist>
+    <datalist id="laender"></datalist><datalist id="kunden"></datalist>
   </div>
 
   <div class="card">
@@ -203,6 +209,16 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 <!-- ============ ARCHIV ============ -->
 <section id="v-archiv" class="view">
   <div class="kpi" id="kpi"></div>
+  <div class="card">
+    <h2>Liste für den Steuerberater</h2>
+    <div class="bar">
+      <select id="sb_art" style="width:auto"><option value="m">Monat</option><option value="q">Quartal</option><option value="y">Jahr</option></select>
+      <input id="sb_monat" type="month" style="width:auto">
+      <button class="btn pri" id="sb_btn">Excel-Liste erstellen</button>
+      <span class="info">Alle Rechnungen, Stornos und Gutschriften mit Netto, USt und Steuerart, dazu die Zahlen für die Zusammenfassende Meldung (EU-Händler).</span>
+    </div>
+  </div>
+  <input type="file" id="nwFile" accept="image/*,application/pdf" multiple hidden>
   <div class="card">
     <div class="bar" style="margin-bottom:10px">
       <input id="such" placeholder="Suchen: Name, FIN, Nr., Land …" style="max-width:340px">
@@ -328,7 +344,7 @@ function blankInv() {
     kunde: { name: '', firma: '', strasse: '', plzort: '', land: 'Deutschland', ustid: '', ausweis: '', tel: '', email: '', iban: '' },
     fz: { marke: '', modell: '', km: '', fin: '', ez: '', farbe: '', ausstattung: '', preis: '' }, extras: [],
     kaution: { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: false, status: 'offen' },
-    zahlart: 'ueberweisung', anzahlung: '', hinweisUnfall: true, bemerkung: '' };
+    zahlart: 'ueberweisung', anzahlung: '', hinweisUnfall: true, bemerkung: '', sprache: 'de' };
 }
 
 /* ---------- Formular <-> Objekt ---------- */
@@ -336,7 +352,7 @@ const FIELDS = { nr: 'nr', datum: 'datum', lieferdatum: 'lieferdatum', zahlart: 
   k_name: 'kunde.name', k_firma: 'kunde.firma', k_strasse: 'kunde.strasse', k_plzort: 'kunde.plzort', k_land: 'kunde.land', k_ustid: 'kunde.ustid',
   k_ausweis: 'kunde.ausweis', k_tel: 'kunde.tel', k_email: 'kunde.email', k_iban: 'kunde.iban',
   fz_marke: 'fz.marke', fz_modell: 'fz.modell', fz_km: 'fz.km', fz_fin: 'fz.fin', fz_ez: 'fz.ez', fz_farbe: 'fz.farbe', fz_ausstattung: 'fz.ausstattung', fz_preis: 'fz.preis',
-  ka_betrag: 'kaution.betrag', ka_frist: 'kaution.fristTage' };
+  ka_betrag: 'kaution.betrag', ka_frist: 'kaution.fristTage', sprache: 'sprache' };
 const getP = (o, p) => p.split('.').reduce((a, k) => a && a[k], o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
 
@@ -344,8 +360,12 @@ function fill() {
   for (const [id, p] of Object.entries(FIELDS)) $(id).value = getP(inv, p) ?? '';
   $('hinweisUnfall').checked = !!inv.hinweisUnfall;
   $('ka_an').checked = !!inv.kaution.an;
-  renderExtras(); renderToggles();
-  $('editinfo').textContent = editingId ? 'Du bearbeitest eine gespeicherte Rechnung. Beim Speichern werden ihre Dateien überschrieben.' : '';
+  if (!inv.sprache) $('sprache').value = 'de';
+  $('grundBox').style.display = inv.storno && inv.storno.art === 'gutschrift' ? '' : 'none';
+  $('gs_grund').value = inv.storno ? (inv.storno.grund || '') : '';
+  renderExtras(); renderToggles(); renderKunden();
+  $('editinfo').innerHTML = inv.storno && inv.storno.art === 'gutschrift' ? `<b>Gutschrift zu Rechnung ${esc(inv.storno.zuNr)}.</b> Trag den Betrag bei „Verkaufspreis“ als positive Zahl ein, er wird als Minus gedruckt.`
+    : editingId ? 'Du bearbeitest eine gespeicherte Rechnung. Beim Speichern werden ihre Dateien überschrieben.' : '';
 }
 function renderToggles() {
   document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.t === inv.typ));
@@ -544,7 +564,7 @@ const pdfBlob = def => new Promise(res => pdfMake.createPdf(def).getBlob(res));
 
 async function saveAll(theInv) {
   const m = RS.calc(theInv, S);
-  const base = RS.fileBase(theInv);
+  const base = RS.fileBase(theInv) + (theInv.storno ? (theInv.storno.art === 'storno' ? ' Storno' : ' Gutschrift') : '');
   const year = theInv.datum.slice(0, 4);
   const files = [];
   files.push(['Word', base + '.docx', await docx.Packer.toBlob(RS.buildInvoiceDocx(docx, m, S, ICONS, AGB))]);
@@ -554,20 +574,26 @@ async function saveAll(theInv) {
     files.push(['Word', kb + '.docx', await docx.Packer.toBlob(RS.buildKautionDocx(docx, m, S, ICONS))]);
     files.push(['PDF', kb + '.pdf', await pdfBlob(RS.buildKautionPdf(m, S, ICONS))]);
   }
+  const r = await saveFiles(files, year);
+  return { ...r, m };
+}
+async function saveFiles(files, year) {
   let where;
   if (fsSupported && dirHandle && (shared || await ensurePerm())) {
-    for (const [sub, name, blob] of files) await writeFile([sub, year], name, blob);
-    where = `in ${dirHandle.name}\\Word\\${year} und \\PDF\\${year}`;
+    for (const [sub, name, blob] of files) await writeFile(year ? [sub, year] : [sub], name, blob);
+    const subs = [...new Set(files.map(f => f[0]))];
+    where = `in ${dirHandle.name}\\` + subs.map(x => year ? `${x}\\${year}` : x).join(' und \\');
   } else {
     if (!isMobile && !embedded) for (const [, name, blob] of files) download(name, blob);
     where = isMobile
       ? 'Auf dem Handy wird nicht automatisch in Ordner gespeichert. Tippe bei jeder Datei auf „Teilen“ (z. B. an WhatsApp, Mail, OneDrive oder „In Dateien sichern“) oder auf „Herunterladen“.'
       : embedded ? 'Diese Vorschau darf keine Dateien speichern. Lade die Datei Rechnungssystem.html herunter und öffne sie in Chrome oder Edge. Bis dahin kannst du die Dateien hier einzeln herunterladen.'
       : 'Die Dateien wurden heruntergeladen. Für automatisches Speichern in Word- und PDF-Ordner unter Einstellungen einen Ordner wählen.';
-    return { n: files.length, where, m, files, fallback: true };
+    return { n: files.length, where, files, fallback: true };
   }
-  return { n: files.length, where, m, files };
+  return { n: files.length, where, files };
 }
+const report = r => { if (r.fallback) showResult(r.files, r.where); else toast(`${r.n} Datei(en) gespeichert ${r.where}.`, 5000); };
 
 async function onSave() {
   const m = RS.calc(inv, S);
@@ -592,17 +618,76 @@ async function onSave() {
     if (i >= 0) { rec.kaution.status = ARCHIV[i].kaution.status; rec.kaution.erstattetAm = ARCHIV[i].kaution.erstattetAm; ARCHIV[i] = rec; } else ARCHIV.unshift(rec);
     sortArchiv(ARCHIV);
     await storeInv(rec);
+    renderKunden();
     if (r.fallback) showResult(r.files, r.where); else toast(`Gespeichert: ${r.n} Dateien ${r.where}.`, 5000);
     newInvoice();
   } catch (e) { console.error(e); await ask('Speichern hat nicht geklappt:\n' + (e && e.message || e)); }
   finally { $('save').disabled = false; $('save').textContent = 'Speichern (Word + PDF)'; }
 }
 
+function openGutschrift(a) {
+  inv = JSON.parse(JSON.stringify(a));
+  const d = RS.todayISO();
+  Object.assign(inv, { id: null, nr: nextNr(d), datum: d, lieferdatum: d, datumAuto: true, extras: [], texte: {}, nachweise: [], anzahlung: '',
+    storno: { art: 'gutschrift', zuNr: a.nr, zuDatum: a.datum, grund: '' } });
+  delete inv.storniertDurch; inv.fz.preis = ''; inv.kaution = { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: true, status: 'offen' };
+  editingId = null; show('neu'); fill(); changed(); $('fz_preis').focus();
+}
+async function stornieren(a) {
+  if (!(await ask(`Rechnung ${a.nr} (${a.kunde.firma || a.kunde.name}, ${RS.eur(a.summe || 0)}) wirklich stornieren?\n\nEs wird eine Stornorechnung mit neuer Nummer erstellt und gespeichert.`))) return;
+  if (dirHandle && await ensurePerm()) await connectShared();
+  const d = RS.todayISO();
+  const rec = JSON.parse(JSON.stringify(a));
+  Object.assign(rec, { id: newId(), nr: nextNr(d), datum: d, lieferdatum: d, texte: {}, nachweise: [], anzahlung: '', gespeichert: new Date().toISOString(),
+    storno: { art: 'storno', zuNr: a.nr, zuDatum: a.datum } });
+  delete rec.storniertDurch; rec.kaution = { an: false };
+  const m = RS.calc(rec, S); rec.summe = m.brutto; rec.kautionBetragC = 0;
+  const r = await saveAll(rec);
+  ARCHIV.unshift(rec); await storeInv(rec);
+  a.storniertDurch = rec.nr;
+  if (a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen') a.kaution.status = 'storniert';
+  await storeInv(a); sortArchiv(ARCHIV); renderArchiv(); report(r);
+}
+async function kautionErstatten(a) {
+  if (!(await ask(`Kaution ${RS.eur(a.kautionBetragC || 0)} für ${a.kunde.firma || a.kunde.name} als erstattet markieren?\n\nEs wird ein Erstattungsbeleg (Word + PDF) erstellt.`))) return;
+  const am = RS.todayISO();
+  a.kaution.status = 'erstattet'; a.kaution.erstattetAm = am; await storeInv(a); renderArchiv();
+  const m = RS.calc(a, S), e = RS.erstattungTexte(m, am);
+  const base = RS.fileBase({ ...a, nr: e.nr }) + ' Kautionserstattung';
+  const r = await saveFiles([['Word', base + '.docx', await docx.Packer.toBlob(RS.buildErstattungDocx(docx, m, S, ICONS, am))], ['PDF', base + '.pdf', await pdfBlob(RS.buildErstattungPdf(m, S, ICONS, am))]], am.slice(0, 4));
+  report(r);
+}
+/* ---------- Nachweise (Fotos der Papiere, Ausfuhrnachweis) ---------- */
+let nwTarget = null;
+async function nachweisHinzu(a, fileList) {
+  a.nachweise = a.nachweise || [];
+  const year = a.datum.slice(0, 4);
+  for (const f of fileList) {
+    const ext = (f.name.match(/\.[a-z0-9]+$/i) || ['.jpg'])[0];
+    const name = `${a.nr} Nachweis ${a.nachweise.length + 1} ${(a.kunde.firma || a.kunde.name || '').replace(/[\\/:*?"<>|]+/g, '-')}${ext}`.replace(/\s+/g, ' ');
+    if (shared) { await writeFile(['Nachweise', year], name, f); a.nachweise.push({ name, ort: 'ordner', jahr: year, am: RS.todayISO() }); }
+    else { const key = 'nw_' + a.id + '_' + Date.now() + Math.random().toString(36).slice(2, 5); await DB.set(key, f); a.nachweise.push({ name, ort: 'browser', key, am: RS.todayISO() }); }
+  }
+  await storeInv(a); renderArchiv();
+  toast(`${fileList.length} Nachweis(e) bei ${a.nr} abgelegt${shared ? ' (Ordner Nachweise)' : ' (nur in diesem Browser, für Cloud einen Ordner wählen)'}.`, 5000);
+  if (a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen') kautionErstatten(a);
+}
+async function nachweisOeffnen(a, i) {
+  const n = a.nachweise[i]; let blob = null;
+  try {
+    if (n.ort === 'ordner') { if (!shared && !(dirHandle && await ensurePerm() && (await connectShared(), true))) throw new Error('Ordner nicht verbunden'); const d = await (await dirHandle.getDirectoryHandle('Nachweise')).getDirectoryHandle(n.jahr); blob = await (await d.getFileHandle(n.name)).getFile(); }
+    else blob = await DB.get(n.key);
+    if (!blob) throw new Error('Datei nicht gefunden');
+    window.open(URL.createObjectURL(blob), '_blank');
+  } catch (e) { toast('Nachweis kann nicht geöffnet werden: ' + e.message, 5000); }
+}
+$('nwFile').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length && nwTarget) await nachweisHinzu(nwTarget, f); };
+
 function newInvoice() { inv = blankInv(); editingId = null; fill(); changed(); }
 function openInv(id, copy) {
   const a = ARCHIV.find(x => x.id === id); if (!a) return;
   inv = JSON.parse(JSON.stringify(a));
-  if (copy) { editingId = null; const d = RS.todayISO(); inv.id = null; inv.nr = nextNr(d); inv.datum = d; inv.lieferdatum = d; inv.datumAuto = true; inv.kaution.status = 'offen'; delete inv.kaution.erstattetAm; inv.fz.fin = ''; inv.fz.km = ''; }
+  if (copy) { editingId = null; const d = RS.todayISO(); inv.id = null; inv.nr = nextNr(d); inv.datum = d; inv.lieferdatum = d; inv.datumAuto = true; inv.kaution.status = 'offen'; delete inv.kaution.erstattetAm; inv.fz.fin = ''; inv.fz.km = ''; delete inv.storno; delete inv.storniertDurch; inv.nachweise = []; inv.texte = {}; }
   else { editingId = id; inv.datumAuto = false; }
   inv.kaution.manuell = true;
   show('neu'); fill(); changed();
@@ -614,6 +699,7 @@ function kautionPill(a) {
   const st = a.kaution.status || 'offen';
   if (st === 'erstattet') return `<span class="pill p-ok">erstattet ${a.kaution.erstattetAm ? RS.dateShort(a.kaution.erstattetAm) : ''}</span>`;
   if (st === 'einbehalten') return '<span class="pill p-keep">einbehalten</span>';
+  if (st === 'storniert') return '<span class="pill p-keep">storniert</span>';
   const late = a.kaution.frist && a.kaution.frist < RS.todayISO();
   return `<span class="pill ${late ? 'p-late' : 'p-open'}">${RS.eur(a.kautionBetragC || 0)} offen · Frist ${RS.dateShort(a.kaution.frist)}</span>`;
 }
@@ -634,26 +720,48 @@ function renderArchiv() {
   $('liste').innerHTML = rows.map(a => `<tr>
     <td><b>${esc(a.nr)}</b>${cnt[a.nr] > 1 ? ' <span class="pill p-late">doppelt!</span>' : ''}</td><td>${RS.dateShort(a.datum)}</td><td>${esc(a.kunde.firma || a.kunde.name)}</td>
     <td>${esc(a.fz.marke)} ${esc(a.fz.modell)}<br><span class="info">${esc(a.fz.fin)}</span></td><td>${esc(a.kunde.land)}</td>
-    <td>${esc(RS.TYPES[a.typ].kurz)}</td><td style="text-align:right">${RS.eur(a.summe || 0)}</td><td>${kautionPill(a)}</td>
-    <td style="white-space:nowrap">
+    <td>${esc(RS.TYPES[a.typ].kurz)}${a.storno ? `<div class="belegart">${a.storno.art === 'storno' ? 'Storno' : 'Gutschrift'} zu ${esc(a.storno.zuNr)}</div>` : ''}${a.storniertDurch ? `<div><span class="pill p-keep">storniert durch ${esc(a.storniertDurch)}</span></div>` : ''}</td>
+    <td style="text-align:right">${RS.eur(a.summe || 0)}</td><td>${kautionPill(a)}${(a.nachweise || []).length ? `<div class="nwlist">${a.nachweise.map((n, i) => `<a href="#" data-a="nw" data-i="${i}" data-id="${a.id}">📎 Nachweis ${i + 1} (${RS.dateShort(n.am)})</a>`).join('')}</div>` : ''}</td>
+    <td>
       <button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>
       <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit gleichem Käufer">Kopie</button>
       <button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>
+      <button class="btn sm" data-a="nwadd" data-id="${a.id}" title="Foto der Papiere oder Ausfuhrnachweis ablegen">📎 Nachweis</button>
+      ${!a.storno && !a.storniertDurch ? `<button class="btn sm" data-a="storno" data-id="${a.id}">Storno</button><button class="btn sm" data-a="gs" data-id="${a.id}">Gutschrift</button>` : ''}
       ${a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen' ? `<button class="btn sm" data-a="back" data-id="${a.id}">Papiere da, erstattet</button><button class="btn sm" data-a="keep" data-id="${a.id}">einbehalten</button>` : ''}
       ${a.kaution && a.kaution.an && (a.kaution.status || 'offen') !== 'offen' ? `<button class="btn sm" data-a="reopen" data-id="${a.id}">wieder offen</button>` : ''}
     </td></tr>`).join('') || '<tr><td colspan="9" class="info" style="padding:18px">Noch keine Rechnungen gespeichert.</td></tr>';
 }
 $('liste').onclick = async e => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button,a[data-a]'); if (!b) return;
+  if (b.tagName === 'A') e.preventDefault();
   const a = ARCHIV.find(x => x.id === b.dataset.id); if (!a) return;
   if (b.dataset.a === 'open') openInv(a.id);
   if (b.dataset.a === 'copy') openInv(a.id, true);
-  if (b.dataset.a === 'files') { const r = await saveAll(a); if (r.fallback) showResult(r.files, r.where); else toast(`${r.n} Dateien gespeichert ${r.where}.`); }
-  if (b.dataset.a === 'back') { a.kaution.status = 'erstattet'; a.kaution.erstattetAm = RS.todayISO(); await storeInv(a); renderArchiv(); toast(`Kaution ${a.nr} als erstattet markiert. Foto der Papiere zur Rechnung ablegen.`); }
+  if (b.dataset.a === 'files') report(await saveAll(a));
+  if (b.dataset.a === 'back') await kautionErstatten(a);
+  if (b.dataset.a === 'storno') await stornieren(a);
+  if (b.dataset.a === 'gs') openGutschrift(a);
+  if (b.dataset.a === 'nwadd') { nwTarget = a; $('nwFile').click(); }
+  if (b.dataset.a === 'nw') await nachweisOeffnen(a, Number(b.dataset.i));
   if (b.dataset.a === 'keep') { if (!(await ask('Kaution einbehalten? Dann Rechnung mit Steuerberater als steuerpflichtig korrigieren.'))) return; a.kaution.status = 'einbehalten'; await storeInv(a); renderArchiv(); }
   if (b.dataset.a === 'reopen') { a.kaution.status = 'offen'; delete a.kaution.erstattetAm; await storeInv(a); renderArchiv(); }
 };
 $('such').oninput = renderArchiv; $('nurOffen').onchange = renderArchiv;
+$('sb_monat').value = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
+$('sb_btn').onclick = async () => {
+  const [y, mo] = ($('sb_monat').value || RS.todayISO().slice(0, 7)).split('-').map(Number);
+  const art = $('sb_art').value;
+  let m1 = mo, m2 = mo, label = `${y}-${String(mo).padStart(2, '0')}`;
+  if (art === 'q') { const q = Math.ceil(mo / 3); m1 = q * 3 - 2; m2 = q * 3; label = `${y}-Q${q}`; }
+  if (art === 'y') { m1 = 1; m2 = 12; label = String(y); }
+  const von = `${y}-${String(m1).padStart(2, '0')}-01`, bis = `${y}-${String(m2).padStart(2, '0')}-31`;
+  if (shared) await connectShared();
+  const n = ARCHIV.filter(a => a.datum >= von && a.datum <= bis).length;
+  if (!n) { toast('Im gewählten Zeitraum gibt es keine Belege.'); return; }
+  const csv = RS.steuerberaterCSV(ARCHIV, S, von, bis);
+  report(await saveFiles([['Steuerberater', `Verkaeufe ${label}.csv`, new Blob([csv], { type: 'text/csv;charset=utf-8' })]]));
+};
 
 /* ---------- Einstellungen ---------- */
 const FIRMA_LABELS = { name: 'Firmenname', strasse: 'Straße', plzort: 'PLZ, Ort', tel: 'Telefon', mobil: 'Mobil / WhatsApp', email: 'E-Mail', bank: 'Bank', iban: 'IBAN', bic: 'BIC', ustid: 'USt-IdNr.', gf: 'Geschäftsführer', unterzeichner: 'Unterschrift unter Rechnung' };
@@ -706,7 +814,40 @@ for (const [id, p] of Object.entries(FIELDS)) {
     changed();
   });
 }
-$('k_land').addEventListener('change', () => onType(RS.suggestType(inv.kunde.land, inv.kundentyp)));
+$('k_land').addEventListener('change', () => { autoSprache(); onType(RS.suggestType(inv.kunde.land, inv.kundentyp)); });
+$('sprache').addEventListener('change', () => { inv.spracheManuell = true; });
+$('gs_grund').addEventListener('input', () => { if (inv.storno) { inv.storno.grund = $('gs_grund').value; changed(); } });
+const FR_LAENDER = ['Belgien', 'Frankreich', 'Luxemburg', 'Marokko', 'Algerien', 'Tunesien', 'Senegal', 'Libanon', 'Kamerun'];
+function autoSprache() {
+  if (inv.spracheManuell) return;
+  const l = (inv.kunde.land || '').trim();
+  const v = !l || ['Deutschland', 'Österreich', 'Schweiz'].includes(l) ? 'de' : FR_LAENDER.includes(l) ? 'fr' : 'en';
+  inv.sprache = v; $('sprache').value = v;
+}
+// Kundenkartei: Stammkunden aus dem Archiv
+function kundenListe() {
+  const map = new Map();
+  for (const a of ARCHIV) { const k = (a.kunde.firma || a.kunde.name || '').trim(); if (k && !map.has(k.toLowerCase())) map.set(k.toLowerCase(), a); }
+  return [...map.values()];
+}
+function renderKunden() {
+  $('kunden').innerHTML = kundenListe().map(a => { const k = a.kunde; return `<option value="${esc(k.firma || k.name)}">${esc([k.firma && k.name, k.plzort, k.land].filter(Boolean).join(' · '))}</option>`; }).join('');
+}
+function uebernehmeKunde(val) {
+  const v = val.trim().toLowerCase(); if (!v) return;
+  const a = ARCHIV.find(x => (x.kunde.firma || '').trim().toLowerCase() === v || (x.kunde.name || '').trim().toLowerCase() === v);
+  if (!a) return;
+  if (inv.kunde.strasse || inv.kunde.plzort) { if ((inv.kunde.firma || inv.kunde.name) && a.kunde.strasse === inv.kunde.strasse) return; }
+  const keep = { anrede: inv.kunde.anrede };
+  inv.kunde = { ...JSON.parse(JSON.stringify(a.kunde)), ...(keep.anrede ? keep : {}) };
+  inv.kundentyp = a.kundentyp || inv.kundentyp;
+  if (a.sprache) { inv.sprache = a.sprache; inv.spracheManuell = true; }
+  for (const [id, p] of Object.entries(FIELDS)) if (p.startsWith('kunde.') || id === 'sprache') $(id).value = getP(inv, p) ?? '';
+  onType(RS.suggestType(inv.kunde.land, inv.kundentyp));
+  toast(`Kundendaten von ${a.kunde.firma || a.kunde.name} übernommen (letzte Rechnung ${a.nr}).`);
+}
+$('k_name').addEventListener('change', () => uebernehmeKunde($('k_name').value));
+$('k_firma').addEventListener('change', () => uebernehmeKunde($('k_firma').value));
 $('hinweisUnfall').onchange = () => { inv.hinweisUnfall = $('hinweisUnfall').checked; changed(); };
 $('ka_an').onchange = () => { inv.kaution.an = $('ka_an').checked; inv._kautionTouched = true; changed(); };
 $('zahlart').addEventListener('change', () => { inv.zahlart = $('zahlart').value; changed(); });
