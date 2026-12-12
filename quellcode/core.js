@@ -140,39 +140,49 @@ function calc(inv, S) {
   if (kautionAn) totals.push(['zzgl. Kaution (separater Beleg)', eur(kautionBetrag)], ['Zu zahlen gesamt', eur(brutto - anz + kautionBetrag), true]);
 
   // Texte
-  const texte = [];
+  const items = [];
+  const ov = inv.texte || {};
+  const LABELS = { anrede: 'Anrede', intro: 'Einleitung', steuer: 'Steuerhinweis', pflicht: 'Pflichten des Käufers', gewaehr: 'Gewährleistung', zustand: 'Zustand / Unfall', bemerkung: 'Eigene Bemerkung', kaution: 'Hinweis Kaution', zahlung: 'Zahlungsbedingung', gruss: 'Schlusssatz' };
+  const add = (k, t, fixed) => items.push({ k, label: LABELS[k], std: t, t: (!fixed && typeof ov[k] === 'string') ? ov[k] : t, changed: !fixed && typeof ov[k] === 'string' && ov[k] !== t, fixed: !!fixed });
+  add('anrede', inv.kunde.anrede || 'Sehr geehrte Damen und Herren,');
+  add('intro', 'hiermit stellen wir Ihnen folgendes Fahrzeug in Rechnung:');
   if (T.mode === 'regel') {
-    if (T.region === 'eu') texte.push(`Lieferung an eine Privatperson mit Wohnsitz in ${land}. Die Lieferung wird in Deutschland mit 19 % Umsatzsteuer besteuert.`);
+    if (T.region === 'eu') add('steuer', `Lieferung an eine Privatperson mit Wohnsitz in ${land}. Die Lieferung wird in Deutschland mit 19 % Umsatzsteuer besteuert.`);
   } else if (T.mode === 'diff') {
-    texte.push('Gebrauchtgegenstände / Sonderregelung. Differenzbesteuerung gemäß § 25a UStG. Die Umsatzsteuer wird nicht gesondert ausgewiesen und berechtigt nicht zum Vorsteuerabzug.');
+    add('steuer', 'Gebrauchtgegenstände / Sonderregelung. Differenzbesteuerung gemäß § 25a UStG. Die Umsatzsteuer wird nicht gesondert ausgewiesen und berechtigt nicht zum Vorsteuerabzug.');
   } else if (T.mode === 'igl') {
-    texte.push(`Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1 Buchst. b i. V. m. § 6a UStG. Der Erwerb unterliegt in ${land} der Erwerbsbesteuerung durch den Käufer. USt-IdNr. Verkäufer: ${F.ustid} · USt-IdNr. Käufer: ${inv.kunde.ustid || '—'}`);
-    texte.push(`Der Käufer versichert, das Fahrzeug nach ${land} zu verbringen und dort zuzulassen, und bestätigt den Erhalt mit der Gelangensbestätigung.`);
+    add('steuer', `Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1 Buchst. b i. V. m. § 6a UStG. Der Erwerb unterliegt in ${land} der Erwerbsbesteuerung durch den Käufer. USt-IdNr. Verkäufer: ${F.ustid} · USt-IdNr. Käufer: ${inv.kunde.ustid || '—'}`);
+    add('pflicht', `Der Käufer versichert, das Fahrzeug nach ${land} zu verbringen und dort zuzulassen, und bestätigt den Erhalt mit der Gelangensbestätigung.`);
   } else if (T.mode === 'ausfuhr') {
-    texte.push(`Steuerfreie Ausfuhrlieferung gemäß § 4 Nr. 1 Buchst. a i. V. m. § 6 UStG. Bestimmungsland: ${land} (Drittland).`);
-    texte.push(`Der Käufer verpflichtet sich, das Fahrzeug unverzüglich nach ${land} auszuführen und uns den Ausfuhrnachweis (Ausgangsvermerk der Zollstelle) zu übergeben. Zoll, Einfuhrabgaben, Steuern und Zulassung im Bestimmungsland trägt der Käufer.`);
+    add('steuer', `Steuerfreie Ausfuhrlieferung gemäß § 4 Nr. 1 Buchst. a i. V. m. § 6 UStG. Bestimmungsland: ${land} (Drittland).`);
+    add('pflicht', `Der Käufer verpflichtet sich, das Fahrzeug unverzüglich nach ${land} auszuführen und uns den Ausfuhrnachweis (Ausgangsvermerk der Zollstelle) zu übergeben. Zoll, Einfuhrabgaben, Steuern und Zulassung im Bestimmungsland trägt der Käufer.`);
   }
 
   // Gewährleistung
   const vorbehalt = 'Unberührt bleiben Ansprüche wegen Vorsatz, grober Fahrlässigkeit sowie wegen Verletzung von Leben, Körper oder Gesundheit.';
   let gesondert = false;
   if (inv.kundentyp === 'gewerbe') {
-    texte.push(`Der Käufer ist Unternehmer im Sinne des § 14 BGB. Das Fahrzeug wird unter Ausschluss jeglicher Gewährleistung verkauft. ${vorbehalt}`);
+    add('gewaehr', `Der Käufer ist Unternehmer im Sinne des § 14 BGB. Das Fahrzeug wird unter Ausschluss jeglicher Gewährleistung verkauft. ${vorbehalt}`);
   } else if (T.mode === 'ausfuhr') {
-    texte.push(`Verkauf zum Export in ein Drittland. Die Gewährleistung ist ausgeschlossen, soweit gesetzlich zulässig. ${vorbehalt}`);
+    add('gewaehr', `Verkauf zum Export in ein Drittland. Die Gewährleistung ist ausgeschlossen, soweit gesetzlich zulässig. ${vorbehalt}`);
   } else {
-    texte.push('Die Verjährungsfrist für Mängelansprüche wird auf ein Jahr ab Übergabe verkürzt. Der Käufer wurde vor Vertragsschluss eigens hierüber in Kenntnis gesetzt; die Verkürzung wird ausdrücklich und gesondert vereinbart (§ 476 Abs. 2 BGB). ' + vorbehalt);
+    add('gewaehr', 'Die Verjährungsfrist für Mängelansprüche wird auf ein Jahr ab Übergabe verkürzt. Der Käufer wurde vor Vertragsschluss eigens hierüber in Kenntnis gesetzt; die Verkürzung wird ausdrücklich und gesondert vereinbart (§ 476 Abs. 2 BGB). ' + vorbehalt);
     gesondert = true;
   }
-  if (inv.hinweisUnfall) texte.push('Das Fahrzeug ist ein Gebrauchtfahrzeug und wird wie besichtigt und Probe gefahren verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.');
-  if (inv.bemerkung) texte.push(inv.bemerkung);
+  if (inv.hinweisUnfall) add('zustand', 'Das Fahrzeug ist ein Gebrauchtfahrzeug und wird wie besichtigt und Probe gefahren verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.');
+  if (inv.bemerkung) add('bemerkung', inv.bemerkung, true);
 
   const zahlung = {
     ueberweisung: 'Zahlungsbedingungen: Zahlung sofort nach Rechnungseingang ohne Abzüge auf das unten genannte Konto.',
     bar: 'Der Rechnungsbetrag wurde in bar erhalten.',
     bezahlt: 'Der Rechnungsbetrag wurde vollständig bezahlt.'
   }[inv.zahlart || 'ueberweisung'];
-  if (kautionAn) texte.push(`Zusätzlich wird eine Kaution in Höhe von ${eur(kautionBetrag)} gemäß Kautionsrechnung Nr. ${kautionNr} fällig. Sie wird nach Vorlage der Nachweise zurückerstattet.`);
+  
+  if (kautionAn) add('kaution', `Zusätzlich wird eine Kaution in Höhe von ${eur(kautionBetrag)} gemäß Kautionsrechnung Nr. ${kautionNr} fällig. Sie wird nach Vorlage der Nachweise zurückerstattet.`);
+  add('zahlung', zahlung);
+  add('gruss', 'Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen');
+  const get = k => { const it = items.find(i => i.k === k); return it ? it.t : ''; };
+  const texte = items.filter(i => !['anrede', 'intro', 'zahlung', 'gruss'].includes(i.k)).map(i => i.t).filter(t => t && t.trim());
 
   // Warnungen
   if (!inv.kunde.name && !inv.kunde.firma) warn.push('Kundenname fehlt.');
@@ -192,8 +202,8 @@ function calc(inv, S) {
   if (inv.zahlart === 'bar' && brutto >= 1000000) warn.push('Barzahlung ab 10.000 €: Käufer nach Geldwäschegesetz identifizieren (Ausweis kopieren).');
 
   return {
-    inv, T, F, land, pos, sum, netto, ust, brutto, rate, totals, texte, zahlung, gesondert,
-    kautionAn, kautionBetrag, kautionNr, warn,
+    inv, T, F, land, pos, sum, netto, ust, brutto, rate, totals, texte, zahlung: get('zahlung'), gesondert,
+    kautionAn, kautionBetrag, kautionNr, warn, items, anrede: get('anrede'), intro: get('intro'), gruss: get('gruss'),
     frist: kautionAn ? addDays(inv.datum, Number(inv.kaution.fristTage || S.kautionFristTage)) : null
   };
 }
@@ -251,8 +261,8 @@ function pdfInvoiceContent(m) {
   const c = [];
   c.push(...pdfHead(m, 'RECHNUNG', 'Rechnung Nr.:', inv.nr));
   c.push({ text: 'RECHNUNG NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
-  c.push({ text: inv.kunde.anrede || 'Sehr geehrte Damen und Herren,', fontSize: 9.5, margin: [0, 0, 0, 3] });
-  c.push({ text: 'hiermit stellen wir Ihnen folgendes Fahrzeug in Rechnung:', fontSize: 9.5, margin: [0, 0, 0, 6] });
+  c.push({ text: m.anrede, fontSize: 9.5, margin: [0, 0, 0, 3] });
+  c.push({ text: m.intro, fontSize: 9.5, margin: [0, 0, 0, 6] });
 
   const showNetto = m.T.mode === 'regel';
   const hdr = ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) => ({ text: t, bold: true, color: 'white', fillColor: i >= 3 ? '#d9d9d9' : HEAD, alignment: i === 1 ? 'center' : (i >= 2 ? 'right' : 'left'), fontSize: 9, ...(i >= 3 ? { color: '#000' } : {}) }));
@@ -270,8 +280,8 @@ function pdfInvoiceContent(m) {
     { text: t[1], fontSize: 9, bold: !!t[2], alignment: 'right', color: i === lastB ? 'white' : '#000', fillColor: i === lastB ? HEAD : null }]) }, layout: { defaultBorder: false, paddingTop: () => 2, paddingBottom: () => 2 } }], margin: [0, 6, 0, 6] });
 
   m.texte.forEach(t => c.push({ text: t, fontSize: 8, margin: [0, 0, 0, 2] }));
-  c.push({ text: m.zahlung, fontSize: 8, margin: [0, 0, 0, 2] });
-  c.push({ text: 'Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen', fontSize: 8, margin: [0, 1, 0, 0] });
+  if (m.zahlung.trim()) c.push({ text: m.zahlung, fontSize: 8, margin: [0, 0, 0, 2] });
+  c.push({ text: m.gruss, fontSize: 8, margin: [0, 1, 0, 0] });
   c.push({ text: m.F.name + '\n' + m.F.unterzeichner, fontSize: 8.5, margin: [0, 8, 0, 0] });
   return c;
 }
@@ -437,8 +447,8 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   const ch = [];
   ch.push(...X.head('RECHNUNG', 'Rechnung Nr.:', inv.nr));
   ch.push(P('RECHNUNG NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
-  ch.push(P(inv.kunde.anrede || 'Sehr geehrte Damen und Herren,', { size: 20, after: 100 }));
-  ch.push(P('hiermit stellen wir Ihnen folgendes Fahrzeug in Rechnung:', { size: 20, after: 160 }));
+  ch.push(P(m.anrede, { size: 20, after: 100 }));
+  ch.push(P(m.intro, { size: 20, after: 160 }));
   const showNetto = m.T.mode === 'regel';
   const W = [600, 5400, 800, 1400, 1400];
   const hdr = new TableRow({ tableHeader: true, children: ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) =>
@@ -456,8 +466,8 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
     cell(P(t[1], { bold: !!t[2], color: L ? 'FFFFFF' : '000000', align: AlignmentType.RIGHT }), { w: 1800, fill: L ? '5B8FD6' : undefined })] }); }) }));
   ch.push(P('', { after: 120 }));
   m.texte.forEach(t => ch.push(P(t, { size: 17, after: 50 })));
-  ch.push(P(m.zahlung, { size: 17, after: 50 }));
-  ch.push(P('Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen', { size: 17, after: 120 }));
+  if (m.zahlung.trim()) ch.push(P(m.zahlung, { size: 17, after: 50 }));
+  ch.push(P(m.gruss, { size: 17, after: 120 }));
   ch.push(P(m.F.name + '\n' + m.F.unterzeichner, { size: 18, before: 120 }));
   const sections = [{ properties: DOCX_PAGE, footers: { default: X.footer }, children: ch }];
   if (S.agbAnhaengen && agb) {
