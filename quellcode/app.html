@@ -44,7 +44,9 @@ textarea{resize:vertical;min-height:54px}
 .warn div+div{margin-top:4px}
 .info{color:var(--mut);font-size:12.5px}
 .preview{position:sticky;top:70px}
-.preview iframe{width:100%;height:calc(100vh - 150px);border:1px solid var(--line);border-radius:10px;background:#fff}
+.pvwrap{position:relative;height:calc(100vh - 150px)}
+.preview iframe{position:absolute;inset:0;width:100%;height:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
+.preview iframe.back{visibility:hidden}
 .extra{display:grid;grid-template-columns:1fr 140px 32px;gap:6px;margin-bottom:6px}
 .x{border:0;background:#f1f3f6;border-radius:6px;cursor:pointer}
 table.list{width:100%;border-collapse:collapse;background:#fff;font-size:13px}
@@ -66,7 +68,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 .fileRow{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:8px;white-space:normal}
 .fileRow span{flex:1;font-size:13px;word-break:break-word}
 .fileRow a{text-decoration:none}
-@media(max-width:700px){header{flex-wrap:wrap;gap:6px;padding:8px 10px}nav{margin-left:0;width:100%}nav button{flex:1;padding:8px 4px;font-size:13px}main{padding:10px}.types{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}.row>*{grid-column:1/-1!important}.preview{position:static}.preview iframe{height:70vh}.grid{grid-template-columns:1fr}}
+@media(max-width:700px){header{flex-wrap:wrap;gap:6px;padding:8px 10px}nav{margin-left:0;width:100%}nav button{flex:1;padding:8px 4px;font-size:13px}main{padding:10px}.types{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}.row>*{grid-column:1/-1!important}.preview{position:static}.pvwrap{height:70vh}.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -182,7 +184,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
     <span class="folder" id="folderInfo"></span>
   </div>
   <button class="btn" id="pvOpen" style="display:none;width:100%;margin-bottom:8px">PDF-Vorschau öffnen</button>
-  <iframe id="pv" title="Vorschau"></iframe>
+  <div class="pvwrap"><iframe id="pvA" title="Vorschau"></iframe><iframe id="pvB" title="Vorschau" class="back"></iframe></div>
 </div>
 </div>
 </section>
@@ -381,12 +383,19 @@ function changed(skipSave) {
   clearTimeout(pvTimer);
   pvTimer = setTimeout(() => {
     pdfMake.createPdf(RS.buildInvoicePdf(m, S, ICONS, AGB)).getBlob(b => {
-      if (pvUrl) URL.revokeObjectURL(pvUrl);
-      pvUrl = URL.createObjectURL(b);
-      $('pv').src = pvUrl + '#toolbar=0&view=FitH';
+      // Doppelpuffer: neue Vorschau im Hintergrund laden, erst danach sichtbar tauschen (kein schwarzes Aufblitzen)
+      const old = pvUrl, url = URL.createObjectURL(b); pvUrl = url;
+      const front = $('pvA').classList.contains('back') ? $('pvB') : $('pvA');
+      const back = front === $('pvA') ? $('pvB') : $('pvA');
+      back.onload = () => setTimeout(() => {
+        if (pvUrl !== url) return;
+        back.classList.remove('back'); front.classList.add('back');
+        if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+      }, 350);
+      back.src = url + '#toolbar=0&view=FitH';
       $('pvOpen').onclick = () => window.open(pvUrl, '_blank');
     });
-  }, 500);
+  }, 700);
 }
 
 function onType(t, manual) {
@@ -678,7 +687,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(refreshDate, 60000);
 
 // Start: Entwurf wiederherstellen, Datum aktualisieren
-if (isMobile) { $('pv').style.display = 'none'; $('pvOpen').style.display = ''; }
+if (isMobile) { document.querySelector('.pvwrap').style.display = 'none'; $('pvOpen').style.display = ''; }
 (function init() {
   const e = LS.get('rs_entwurf', null);
   if (e && e.inv) { inv = e.inv; editingId = e.editingId || null; if (!editingId && inv.datumAuto !== false) { const d = RS.todayISO(); inv.datum = d; inv.lieferdatum = d; } if (!editingId && e.inv.nrAuto !== false) inv.nr = nextNr(inv.datum); }

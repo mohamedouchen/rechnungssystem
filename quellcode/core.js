@@ -252,7 +252,7 @@ function pdfInvoiceContent(m) {
   c.push(...pdfHead(m, 'RECHNUNG', 'Rechnung Nr.:', inv.nr));
   c.push({ text: 'RECHNUNG NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
   c.push({ text: inv.kunde.anrede || 'Sehr geehrte Damen und Herren,', fontSize: 9.5, margin: [0, 0, 0, 3] });
-  c.push({ text: 'wir liefern Ihnen gemäß Kaufvertrag folgendes Fahrzeug:', fontSize: 9.5, margin: [0, 0, 0, 6] });
+  c.push({ text: 'hiermit stellen wir Ihnen folgendes Fahrzeug in Rechnung:', fontSize: 9.5, margin: [0, 0, 0, 6] });
 
   const showNetto = m.T.mode === 'regel';
   const hdr = ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) => ({ text: t, bold: true, color: 'white', fillColor: i >= 3 ? '#d9d9d9' : HEAD, alignment: i === 1 ? 'center' : (i >= 2 ? 'right' : 'left'), fontSize: 9, ...(i >= 3 ? { color: '#000' } : {}) }));
@@ -272,7 +272,7 @@ function pdfInvoiceContent(m) {
   m.texte.forEach(t => c.push({ text: t, fontSize: 8, margin: [0, 0, 0, 2] }));
   c.push({ text: m.zahlung, fontSize: 8, margin: [0, 0, 0, 2] });
   c.push({ text: 'Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen', fontSize: 8, margin: [0, 1, 0, 0] });
-  c.push(pdfSign(m));
+  c.push({ text: m.F.name + '\n' + m.F.unterzeichner, fontSize: 8.5, margin: [0, 8, 0, 0] });
   return c;
 }
 
@@ -438,7 +438,7 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   ch.push(...X.head('RECHNUNG', 'Rechnung Nr.:', inv.nr));
   ch.push(P('RECHNUNG NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
   ch.push(P(inv.kunde.anrede || 'Sehr geehrte Damen und Herren,', { size: 20, after: 100 }));
-  ch.push(P('wir liefern Ihnen gemäß Kaufvertrag folgendes Fahrzeug:', { size: 20, after: 160 }));
+  ch.push(P('hiermit stellen wir Ihnen folgendes Fahrzeug in Rechnung:', { size: 20, after: 160 }));
   const showNetto = m.T.mode === 'regel';
   const W = [600, 5400, 800, 1400, 1400];
   const hdr = new TableRow({ tableHeader: true, children: ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) =>
@@ -458,7 +458,7 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   m.texte.forEach(t => ch.push(P(t, { size: 17, after: 50 })));
   ch.push(P(m.zahlung, { size: 17, after: 50 }));
   ch.push(P('Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen', { size: 17, after: 120 }));
-  ch.push(X.sign(m.gesondert));
+  ch.push(P(m.F.name + '\n' + m.F.unterzeichner, { size: 18, before: 120 }));
   const sections = [{ properties: DOCX_PAGE, footers: { default: X.footer }, children: ch }];
   if (S.agbAnhaengen && agb) {
     const a = [P('Allgemeine Geschäftsbedingungen für den Verkauf von Kraftfahrzeugen', { bold: true, size: 18, after: 100 })];
