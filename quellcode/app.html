@@ -724,6 +724,30 @@ async function nachweisOeffnen(a, i) {
 }
 $('nwFile').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length && nwTarget) await nachweisHinzu(nwTarget, f); };
 
+async function loeschen(a) {
+  if (!(await ask(`Beleg ${a.nr} (${a.kunde.firma || a.kunde.name || 'ohne Namen'}) endgültig löschen?\n\nNur für Testbelege! Echte Rechnungen dürfen nicht gelöscht werden, dafür gibt es „Storno“.\n\nWord-, PDF- und Nachweis-Dateien dieses Belegs werden ebenfalls gelöscht.`))) return;
+  const nr = a.nr, year = a.datum.slice(0, 4);
+  const passt = n => n.startsWith(nr + ' ') || n.startsWith(nr + '-K') || n.startsWith(nr + '.');
+  let weg = 0;
+  async function raeume(root, sub) {
+    try { let d = root; for (const x of sub) d = await d.getDirectoryHandle(x);
+      const namen = []; for await (const [n, h] of d.entries()) if (h.kind === 'file' && passt(n)) namen.push(n);
+      for (const n of namen) { await d.removeEntry(n); weg++; } } catch { /* Ordner existiert nicht */ }
+  }
+  if (dirHandle && (shared || await ensurePerm())) {
+    for (const sub of [['Word', year], ['PDF', year], ['Nachweise', year]]) await raeume(dirHandle, sub);
+    try { const { r } = await dataDirs(); await r.removeEntry(a.id + '.json'); } catch { /* schon weg */ }
+  }
+  for (const k of ['Word', 'PDF']) if (extraDirs[k]) { try { if (await permOk(extraDirs[k])) await raeume(extraDirs[k], [year]); } catch { /* */ } }
+  for (const n of a.nachweise || []) if (n.ort === 'browser') await DB.set(n.key, null);
+  ARCHIV = ARCHIV.filter(x => x.id !== a.id);
+  for (const o of ARCHIV) if (o.storniertDurch === nr) { delete o.storniertDurch; if (o.kaution && o.kaution.status === 'storniert') o.kaution.status = 'offen'; await storeInv(o); }
+  if (!shared) LS.set('rs_archiv', ARCHIV);
+  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum); $('nr').value = inv.nr; changed(true); }
+  renderArchiv(); renderKunden();
+  toast(`Beleg ${nr} gelöscht (${weg} Datei(en) entfernt). Nächste Nummer: ${nextNr(RS.todayISO())}.`, 5000);
+}
+
 function newInvoice() { inv = blankInv(); editingId = null; fill(); changed(); }
 function openInv(id, copy) {
   const a = ARCHIV.find(x => x.id === id); if (!a) return;
@@ -768,6 +792,7 @@ function renderArchiv() {
       <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit gleichem Käufer">Kopie</button>
       <button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>
       <button class="btn sm" data-a="nwadd" data-id="${a.id}" title="Foto der Papiere oder Ausfuhrnachweis ablegen">📎 Nachweis</button>
+      <button class="btn sm" data-a="del" data-id="${a.id}" title="Nur für Testbelege">🗑</button>
       ${!a.storno && !a.storniertDurch ? `<button class="btn sm" data-a="storno" data-id="${a.id}">Storno</button><button class="btn sm" data-a="gs" data-id="${a.id}">Gutschrift</button>` : ''}
       ${a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen' ? `<button class="btn sm" data-a="back" data-id="${a.id}">Papiere da, erstattet</button><button class="btn sm" data-a="keep" data-id="${a.id}">einbehalten</button>` : ''}
       ${a.kaution && a.kaution.an && (a.kaution.status || 'offen') !== 'offen' ? `<button class="btn sm" data-a="reopen" data-id="${a.id}">wieder offen</button>` : ''}
@@ -783,6 +808,7 @@ $('liste').onclick = async e => {
   if (b.dataset.a === 'back') await kautionErstatten(a);
   if (b.dataset.a === 'storno') await stornieren(a);
   if (b.dataset.a === 'gs') openGutschrift(a);
+  if (b.dataset.a === 'del') await loeschen(a);
   if (b.dataset.a === 'nwadd') { nwTarget = a; $('nwFile').click(); }
   if (b.dataset.a === 'nw') await nachweisOeffnen(a, Number(b.dataset.i));
   if (b.dataset.a === 'keep') { if (!(await ask('Kaution einbehalten? Dann Rechnung mit Steuerberater als steuerpflichtig korrigieren.'))) return; a.kaution.status = 'einbehalten'; await storeInv(a); renderArchiv(); }
