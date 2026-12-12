@@ -30973,8 +30973,8 @@ function calc(inv, S) {
 
   let gesondert = false;
   if (!art) {
-    const vb = 'Unberührt bleiben Ansprüche wegen Vorsatz, grober Fahrlässigkeit sowie wegen Verletzung von Leben, Körper oder Gesundheit.';
-    const vbx = { fr: 'Restent réservées les prétentions en cas de faute intentionnelle, de faute lourde ainsi que d’atteinte à la vie, au corps ou à la santé.', en: 'This does not affect claims based on intent, gross negligence or injury to life, body or health.' };
+    const vb = 'Ausgenommen sind Vorsatz, grobe Fahrlässigkeit und Personenschäden.';
+    const vbx = { fr: 'Sauf faute intentionnelle, faute lourde et dommages corporels.', en: 'Except for intent, gross negligence and personal injury.' };
     if (inv.kundentyp === 'gewerbe') {
       add('gewaehr', `Der Käufer ist Unternehmer im Sinne des § 14 BGB. Das Fahrzeug wird unter Ausschluss jeglicher Gewährleistung verkauft. ${vb}`,
         { fr: `L’acheteur est un professionnel au sens du § 14 BGB. Le véhicule est vendu sans aucune garantie. ${vbx.fr}`, en: `The buyer is a business customer within the meaning of Sec. 14 German Civil Code. The vehicle is sold without any warranty. ${vbx.en}` });
@@ -31094,7 +31094,7 @@ function calcVermittlung(inv, S) {
   else if (provMode === 'nst') add('steuerProv', 'Die Vermittlungsprovision ist in Deutschland nicht steuerbar (Leistungsort beim Leistungsempfänger, § 3a Abs. 2 UStG).', { fr: 'La commission de courtage n’est pas imposable en Allemagne (lieu de la prestation chez le preneur).', en: 'The brokerage commission is not taxable in Germany (place of supply at the recipient’s seat).' });
   if (T.region === 'drittland') add('pflicht', `Ausfuhr nach ${land}, Zoll, Einfuhrabgaben, Steuern und Zulassung im Bestimmungsland übernimmt der Käufer.`, { fr: `L’exportation vers ${lx}, les droits de douane, taxes et l’immatriculation dans le pays de destination sont à la charge de l’acheteur.`, en: `Export to ${lx}, customs duties, import taxes and registration in the country of destination are the buyer’s responsibility.` });
   if (T.region === 'eu') add('pflicht', `Überführung und Zulassung in ${land} übernimmt der Käufer.`, { fr: `Le transfert et l’immatriculation en/au ${lx} sont à la charge de l’acheteur.`, en: `Transfer and registration in ${lx} are the buyer’s responsibility.` });
-  const vb = 'Dies gilt nicht für Ansprüche wegen Vorsatz, grober Fahrlässigkeit, arglistig verschwiegener Mängel, übernommener Garantien sowie wegen Verletzung von Leben, Körper oder Gesundheit.';
+  const vb = 'Ausgenommen sind Vorsatz, grobe Fahrlässigkeit, Arglist und Personenschäden.';
   add('gewaehr', `Das Fahrzeug wird vom privaten Verkäufer unter Ausschluss jeglicher Sachmängelhaftung verkauft. Der Vermittler übernimmt keine Gewährleistung für das Fahrzeug. ${vb}`,
     { fr: 'Le véhicule est vendu par le vendeur particulier sans aucune garantie des vices. L’intermédiaire n’assume aucune garantie pour le véhicule, sauf faute intentionnelle ou lourde, vice dissimulé ou atteinte à la vie, au corps ou à la santé.', en: 'The vehicle is sold by the private seller excluding any liability for defects. The broker assumes no warranty for the vehicle, except for intent, gross negligence, fraudulently concealed defects or injury to life, body or health.' });
   if (inv.hinweisUnfall) add('zustand', 'Das Fahrzeug ist ein Gebrauchtfahrzeug und wird wie besichtigt und Probe gefahren verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.',
