@@ -232,6 +232,7 @@ nav button.on .todo{background:#fde047}
   <div class="card">
     <div class="bar" style="margin-bottom:10px">
       <input id="such" placeholder="Suchen: Name, FIN, Nr., Land …" style="max-width:340px">
+      <button class="btn sm" id="demoBtn" title="Zwei Beispiel-Rechnungen zum Anschauen, werden nicht gespeichert">Beispiel anzeigen</button>
       <label class="chk"><input type="checkbox" id="nurOffen"> nur offene Kautionen</label>
       <label class="chk"><input type="checkbox" id="nurTodo"> nur mit offenen Aufgaben</label>
     </div>
@@ -548,7 +549,7 @@ async function connectShared() {
   const local = LS.get('rs_archiv', []);
   for (const a of local) if (!ids.has(a.id)) { await writeJSON(r, a.id + '.json', a); list.push(a); }
   if (local.length) LS.set('rs_archiv', []);
-  ARCHIV = sortArchiv(list);
+  ARCHIV = sortArchiv([...list, ...ARCHIV.filter(a => a.demo)]);
   shared = true;
   setFolderInfo();
 }
@@ -559,8 +560,9 @@ function afterSharedLoad() {
   if ($('v-einst').classList.contains('on')) fillSettings();
 }
 async function storeInv(rec) {
+  if (rec.demo) return;   // Beispielbelege werden nirgends gespeichert
   if (shared) { const { r } = await dataDirs(); await writeJSON(r, rec.id + '.json', rec); }
-  else LS.set('rs_archiv', ARCHIV);
+  else LS.set('rs_archiv', ARCHIV.filter(a => !a.demo));
 }
 async function storeSettings() {
   LS.set('rs_settings', S);
@@ -755,7 +757,7 @@ async function loeschen(a) {
   for (const n of a.nachweise || []) if (n.ort === 'browser') await DB.set(n.key, null);
   ARCHIV = ARCHIV.filter(x => x.id !== a.id);
   for (const o of ARCHIV) if (o.storniertDurch === nr) { delete o.storniertDurch; if (o.kaution && o.kaution.status === 'storniert') o.kaution.status = 'offen'; await storeInv(o); }
-  if (!shared) LS.set('rs_archiv', ARCHIV);
+  if (!shared) LS.set('rs_archiv', ARCHIV.filter(x => !x.demo));
   if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum); $('nr').value = inv.nr; changed(true); }
   renderArchiv(); renderKunden();
   toast(`Beleg ${nr} gelöscht (${weg} Datei(en) entfernt). Nächste Nummer: ${nextNr(RS.todayISO())}.`, 5000);
@@ -884,6 +886,8 @@ $('liste').onclick = async e => {
   const b = e.target.closest('button,a[data-a]'); if (!b) return;
   if (b.tagName === 'A') e.preventDefault();
   const a = ARCHIV.find(x => x.id === b.dataset.id); if (!a) return;
+  if (a.demo && ['files', 'nwadd', 'storno', 'gs', 'back', 'keep', 'copy', 'reopen'].includes(b.dataset.a)) { toast('Das ist nur ein Beispiel zum Anschauen. Mit echten Rechnungen funktioniert dieser Knopf.'); return; }
+  if (a.demo && b.dataset.a === 'del') { ARCHIV = ARCHIV.filter(x => x.id !== a.id); renderArchiv(); return; }
   if (b.dataset.a === 'open') openInv(a.id);
   if (b.dataset.a === 'copy') openInv(a.id, true);
   if (b.dataset.a === 'files') report(await saveAll(a));
@@ -977,7 +981,7 @@ function autoSprache() {
 // Kundenkartei: Stammkunden aus dem Archiv
 function kundenListe() {
   const map = new Map();
-  for (const a of ARCHIV) { const k = (a.kunde.firma || a.kunde.name || '').trim(); if (k && !map.has(k.toLowerCase())) map.set(k.toLowerCase(), a); }
+  for (const a of ARCHIV) { if (a.demo) continue; const k = (a.kunde.firma || a.kunde.name || '').trim(); if (k && !map.has(k.toLowerCase())) map.set(k.toLowerCase(), a); }
   return [...map.values()];
 }
 function renderKunden() {
@@ -1019,11 +1023,29 @@ setInterval(refreshDate, 60000);
 
 // Start: Entwurf wiederherstellen, Datum aktualisieren
 if (isMobile) { document.querySelector('.pvwrap').style.display = 'none'; $('pvOpen').style.display = ''; }
+function demoAn() {
+  if (ARCHIV.some(a => a.demo)) { ARCHIV = ARCHIV.filter(a => !a.demo); renderArchiv(); $('demoBtn').textContent = 'Beispiel anzeigen'; return; }
+  const d = RS.todayISO();
+  const mk = (o) => { const r = { id: 'demo' + Math.random().toString(36).slice(2, 8), demo: true, datum: d, lieferdatum: d, preisModus: 'brutto', zahlart: 'ueberweisung', hinweisUnfall: true, extras: [], aufgaben: {}, nachweise: [], ...o };
+    const m = RS.calc(r, S); r.summe = m.brutto; r.kautionBetragC = m.kautionAn ? m.kautionBetrag : 0; r.kaution.frist = m.frist; return r; };
+  ARCHIV.unshift(
+    mk({ nr: 'BEISPIEL-1', typ: 'export', kundentyp: 'privat', sprache: 'fr', aufgaben: { druck: d },
+      kunde: { name: 'Youssef El Amrani (Beispiel)', strasse: 'Rue Ibn Batouta 12', plzort: '20000 Casablanca', land: 'Marokko' },
+      fz: { marke: 'Mercedes-Benz', modell: 'C 220 d', km: '124.000', fin: 'WDD2050041R123456', ez: '3/2019', preis: '18.500' }, kaution: { an: true, betrag: '3515', fristTage: 60, status: 'offen' } }),
+    mk({ nr: 'BEISPIEL-2', typ: 'inland19', kundentyp: 'privat', zahlart: 'karte',
+      kunde: { name: 'Max Mustermann (Beispiel)', strasse: 'Hauptstr. 1', plzort: '64569 Nauheim', land: 'Deutschland' },
+      fz: { marke: 'VW', modell: 'Golf 8', km: '45.000', fin: 'WVWZZZCDZMW000001', ez: '5/2021', preis: '21.900' }, kaution: { an: false } })
+  );
+  renderArchiv(); $('demoBtn').textContent = 'Beispiel ausblenden';
+  toast('Zwei Beispiel-Rechnungen eingeblendet. Tipp auf das gelbe „! offen“. Sie werden nicht gespeichert.', 6000);
+}
+$('demoBtn').onclick = demoAn;
+
 (function init() {
   const e = LS.get('rs_entwurf', null);
   if (e && e.inv) { inv = e.inv; editingId = e.editingId || null; if (!editingId && inv.datumAuto !== false) { const d = RS.todayISO(); inv.datum = d; inv.lieferdatum = d; } if (!editingId && e.inv.nrAuto !== false) inv.nr = nextNr(inv.datum); }
   else inv = blankInv();
-  fill(); changed(true); loadFolder().then(afterSharedLoad); loadExtraDirs();
+  fill(); changed(true); loadFolder().then(() => { afterSharedLoad(); if (/[?&]demo\b/.test(location.search)) { demoAn(); show('archiv'); } }); loadExtraDirs();
 })();
 </script>
 </body>

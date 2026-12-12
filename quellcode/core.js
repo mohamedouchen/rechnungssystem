@@ -671,7 +671,7 @@ const STEUERART = { regel: 'steuerpflichtig 19 %', diff: 'Differenzbesteuerung �
 function steuerberaterCSV(list, S, von, bis) {
   const num = c => (c / 100).toFixed(2).replace('.', ',');
   const q = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = list.filter(a => a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
+  const rows = list.filter(a => !a.demo && a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
   const out = [];
   out.push(['Rechnungs-Nr.', 'Datum', 'Belegart', 'Bezug', 'Käufer', 'Firma', 'Land', 'USt-IdNr. Käufer', 'Verkaufsart', 'Steuerart', 'Netto', 'USt', 'Brutto', 'Kaution', 'Kaution Status', 'Zahlart', 'Marke', 'Modell', 'FIN', 'storniert durch'].join(';'));
   const zm = {};
