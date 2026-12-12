@@ -390,7 +390,7 @@ function pkvInhalt(inv) {
     partner: [['Verkäufer', [vk.name, adr(vk), vk.ausweis ? 'Ausweis-Nr.: ' + vk.ausweis : '', vk.tel ? 'Tel.: ' + vk.tel : ''].filter(Boolean)],
       ['Käufer', [k.name, adr(k), k.ausweis ? 'Ausweis-Nr.: ' + k.ausweis : '', k.tel ? 'Tel.: ' + k.tel : ''].filter(Boolean)]],
     fahrzeug: [['Marke / Modell', `${fz.marke || ''} ${fz.modell || ''}`.trim()], ['Fahrgestellnummer', fz.fin], ['Amtl. Kennzeichen', pk.kennzeichen], ['Erstzulassung', fz.ez],
-      ['Kilometerstand laut Tacho', fz.km ? fz.km + ' km' : ''], ['Nächste Hauptuntersuchung', pk.hu], ['Zulassungsbescheinigung Teil II Nr.', pk.zb2], ['Anzahl Schlüssel', pk.schluessel], ['Farbe', fz.farbe]].filter(r => r[1]),
+      ['Kilometerstand laut Tacho', fz.km ? fz.km + ' km' : ''], ['Nächste Hauptuntersuchung', pk.hu], ['Zulassungsbescheinigung Teil II Nr.', pk.zb2], ['Anzahl Schlüssel', pk.schluessel], ['Farbe', fz.farbe]].filter(r => r[1] || ['Marke / Modell', 'Fahrgestellnummer', 'Amtl. Kennzeichen', 'Erstzulassung', 'Kilometerstand laut Tacho'].includes(r[0])).map(r => [r[0], r[1] || ' ']),
     preis: `${eur(cents(fz.preis))}`,
     zahlung: { bar: 'Der Kaufpreis wird bei Übergabe in bar bezahlt.', ueberweisung: 'Der Kaufpreis wird vor Übergabe auf das Konto des Verkäufers überwiesen. Die Übergabe erfolgt nach Zahlungseingang.', karte: 'Der Kaufpreis wird bei Übergabe bezahlt.', bezahlt: 'Der Kaufpreis wurde vollständig bezahlt.' }[inv.zahlart || 'bar'] + (cents(inv.anzahlung) ? ` Eine Anzahlung von ${eur(cents(inv.anzahlung))} wurde geleistet und wird angerechnet.` : ''),
     uebergabe: `Übergabe des Fahrzeugs am ${dateShort(inv.lieferdatum || inv.datum)}${pk.uebergabe ? '. Mit übergeben werden: ' + pk.uebergabe : ''}.`,

@@ -380,7 +380,6 @@ function toast(t, ms = 3500) { const e = $('toast'); e.textContent = t; e.classL
 function nextNr(datum, art) {
   const y = Number((datum || RS.todayISO()).slice(0, 4)), yy = String(y).slice(2);
   let max = 0;
-  if (art === 'pkv') { for (const a of ARCHIV) { const m = String(a.nr).match(/^PKV-(\d+)-(\d{2})$/); if (m && m[2] === yy) max = Math.max(max, Number(m[1])); } return 'PKV-' + (max + 1) + '-' + yy; }
   for (const a of ARCHIV) { const m = String(a.nr).match(/^(\d+)-(\d{2})$/); if (m && m[2] === yy) max = Math.max(max, Number(m[1])); }
   const start = Number(S.nrJahr) === y ? Number(S.nextNr) || 1 : 1;
   return Math.max(max + 1, start) + '-' + yy;
@@ -431,6 +430,10 @@ function renderToggles() {
   const sh = (id, on) => { $(id).style.display = on ? '' : 'none'; };
   sh('typeCard', !P); sh('vkCard', V || P); sh('provBox', V); sh('pkvBox', P); sh('texteCard', !P); sh('spracheRow', !P);
   sh('extras', !P); sh('addExtra', !P); sh('unfallChk', !P);
+  sh('save', !P); sh('folderInfo', !P); $('nr').parentElement.style.display = P ? 'none' : '';
+  $('druckBtn').textContent = P ? '🖨 Vertrag drucken' : '🖨 Drucken';
+  $('druckBtn').classList.toggle('pri', P);
+  $('neuBtn').textContent = P ? 'Formular leeren' : 'Neue leere Rechnung';
   $('belegH').textContent = P ? 'Privatkaufvertrag' : V ? 'Vermittlungsrechnung' : 'Rechnung';
   $('nrLab').textContent = P ? 'Vertrags-Nr. (nur intern)' : 'Rechnungs-Nr.';
   $('datumLab').textContent = P ? 'Datum' : 'Rechnungsdatum';
@@ -438,7 +441,7 @@ function renderToggles() {
   $('preisLab').textContent = V ? 'Kaufpreis Fahrzeug für den Verkäufer (€)' : P ? 'Kaufpreis (€)' : 'Verkaufspreis Fahrzeug (€)';
   $('addExtra').textContent = V ? '+ weitere Leistung (z. B. Überführung, Ausfuhrkennzeichen), wird wie die Provision versteuert' : '+ weitere Position (z. B. Ausfuhrkennzeichen, Überführung)';
   $('belegInfo').textContent = V ? 'Rechnung an den Käufer im Namen des privaten Eigentümers. Nur der Kaufpreis, ohne MwSt. Deine Provision rechnest du getrennt mit dem Eigentümer ab.'
-    : P ? 'Kaufvertrag zwischen zwei Privatpersonen, ohne Firmenkopf. Wird nicht in Umsatz oder Steuerberater-Liste gezählt.' : '';
+    : P ? 'Kaufvertrag zwischen zwei Privatpersonen, ohne Firmenkopf und ohne Nummer. Wird nur gedruckt und nirgends gespeichert.' : '';
   const provUst = V && RS.calc(inv, S).provMode === 'ust';
   $('preismodusBox').style.visibility = (V ? provUst : !P && T.mode === 'regel') ? 'visible' : 'hidden';
   document.querySelectorAll('#preismodus button').forEach(x => { x.textContent = x.dataset.p === 'brutto' ? (V ? 'Provision ist Brutto (inkl. MwSt)' : 'Preis ist Brutto (inkl. MwSt)') : (V ? 'Provision ist Netto' : 'Preis ist Netto'); });
@@ -451,7 +454,8 @@ function onBeleg(b) {
   inv.belegart = b;
   if (b !== 'rechnung') { inv.kaution.an = false; $('ka_an').checked = false; }
   if (b === 'pkv' && inv.zahlart === 'ueberweisung') { inv.zahlart = 'bar'; $('zahlart').value = 'bar'; }
-  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, b); $('nr').value = inv.nr; }
+  if (b === 'pkv') editingId = null;   // Privatkaufvertrag wird nie gespeichert
+  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum); $('nr').value = inv.nr; }
   renderToggles(); changed();
 }
 document.querySelectorAll('#belegart button').forEach(x => x.onclick = () => onBeleg(x.dataset.b));
@@ -717,6 +721,7 @@ async function saveFiles(files, year) {
 const report = r => { if (r.fallback) showResult(r.files, r.where); else toast(`${r.n} Datei(en) gespeichert ${r.where}.`, 5000); };
 
 async function onSave() {
+  if (inv.belegart === 'pkv') return;   // Privatkaufvertrag: nur drucken, nicht speichern
   const m = RS.calc(inv, S);
   const hard = m.warn.filter(w => /fehlt\.|nicht zum Land/.test(w) && !/prüfen/.test(w));
   if (hard.length && !(await ask('Trotzdem speichern?\n\n' + hard.join('\n')))) return;
@@ -904,7 +909,7 @@ $('tdPrint').onclick = async () => {
 $('druckBtn').onclick = () => druckePdf(RS.buildInvoicePdf(RS.calc(inv, S), S, ICONS, AGB));
 $('nurTodo').onchange = () => renderArchiv();
 
-function newInvoice() { inv = blankInv(); editingId = null; fill(); changed(); }
+function newInvoice() { const p = inv && inv.belegart === 'pkv'; inv = blankInv(); if (p) { inv.belegart = 'pkv'; inv.zahlart = 'bar'; } editingId = null; fill(); changed(); }
 function openInv(id, copy) {
   const a = ARCHIV.find(x => x.id === id); if (!a) return;
   inv = JSON.parse(JSON.stringify(a));
