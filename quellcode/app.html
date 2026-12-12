@@ -76,6 +76,14 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 .tx .chg{color:#a16207;font-size:11.5px;margin-left:6px}
 .nwlist a{display:block;margin-top:6px}
 .belegart{font-size:11.5px;color:var(--mut)}
+.todo{display:inline-block;background:#facc15;color:#422006;font-weight:700;border-radius:20px;padding:1px 8px;font-size:12px;margin-left:4px}
+nav button.on .todo{background:#fde047}
+.todoBtn{background:#fef08a;border:1px solid #eab308;color:#713f12;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.todoOk{background:#dcfce7;border:1px solid #86efac;color:#166534}
+.tdItem{display:flex;flex-direction:row;gap:10px;align-items:flex-start;color:var(--txt);font-size:14px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.tdItem input{width:18px;height:18px;margin-top:2px;flex:none}
+.tdItem.done span{color:var(--mut);text-decoration:line-through}
+.tdItem small{display:block;color:var(--mut);text-decoration:none}
 </style>
 </head>
 <body>
@@ -83,7 +91,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
   <h1>Rechnungssystem <span>· Automobilzentrum Rhein-Main</span></h1>
   <nav>
     <button data-v="neu" class="on">Neue Rechnung</button>
-    <button data-v="archiv">Archiv &amp; Kautionen</button>
+    <button data-v="archiv">Archiv &amp; Kautionen <span class="todo" id="navTodo" style="display:none"></span></button>
     <button data-v="einst">Einstellungen</button>
   </nav>
 </header>
@@ -194,9 +202,11 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 
 <div class="preview">
   <div id="connectBanner"></div>
+  <div id="todoBanner"></div>
   <div id="warnbox"></div>
   <div class="bar" style="margin-bottom:10px">
     <button class="btn pri" id="save">Speichern (Word + PDF)</button>
+    <button class="btn" id="druckBtn" title="Aktuelle Vorschau drucken">🖨 Drucken</button>
     <button class="btn" id="neuBtn">Neue leere Rechnung</button>
     <span class="folder" id="folderInfo"></span>
   </div>
@@ -223,6 +233,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
     <div class="bar" style="margin-bottom:10px">
       <input id="such" placeholder="Suchen: Name, FIN, Nr., Land …" style="max-width:340px">
       <label class="chk"><input type="checkbox" id="nurOffen"> nur offene Kautionen</label>
+      <label class="chk"><input type="checkbox" id="nurTodo"> nur mit offenen Aufgaben</label>
     </div>
     <table class="list"><thead><tr><th>Nr.</th><th>Datum</th><th>Käufer</th><th>Fahrzeug</th><th>Land</th><th>Art</th><th style="text-align:right">Betrag</th><th>Kaution</th><th></th></tr></thead><tbody id="liste"></tbody></table>
   </div>
@@ -271,6 +282,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 </main>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="mbox"><div id="mtext"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="mno">Abbrechen</button><button class="btn pri" id="myes">OK</button></div></div></div>
+<div class="modal" id="todoModal"><div class="mbox" style="white-space:normal"><h3 style="margin:0 0 4px" id="tdTitle"></h3><div class="info" id="tdSub"></div><div id="tdList" style="margin-top:10px"></div><div class="bar" style="justify-content:space-between;margin-top:14px"><button class="btn" id="tdPrint">🖨 Rechnung drucken</button><button class="btn pri" id="tdClose">Fertig</button></div></div></div>
 <div class="modal" id="result"><div class="mbox"><h3 style="margin:0 0 6px">Rechnung gespeichert</h3><div id="rtext" class="info"></div><div id="rfiles"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" id="rclose">Fertig</button></div></div></div>
 
 <script>/*PDFMAKE*/</script>
@@ -541,6 +553,7 @@ async function connectShared() {
   setFolderInfo();
 }
 function afterSharedLoad() {
+  renderTodoBadges();
   if (inv && !editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum); $('nr').value = inv.nr; changed(true); }
   if ($('v-archiv').classList.contains('on')) renderArchiv();
   if ($('v-einst').classList.contains('on')) fillSettings();
@@ -659,7 +672,7 @@ async function onSave() {
     if (i >= 0) { rec.kaution.status = ARCHIV[i].kaution.status; rec.kaution.erstattetAm = ARCHIV[i].kaution.erstattetAm; ARCHIV[i] = rec; } else ARCHIV.unshift(rec);
     sortArchiv(ARCHIV);
     await storeInv(rec);
-    renderKunden();
+    renderKunden(); renderTodoBadges();
     if (r.fallback) showResult(r.files, r.where); else toast(`Gespeichert: ${r.n} Dateien ${r.where}.`, 5000);
     newInvoice();
   } catch (e) { console.error(e); await ask('Speichern hat nicht geklappt:\n' + (e && e.message || e)); }
@@ -748,6 +761,72 @@ async function loeschen(a) {
   toast(`Beleg ${nr} gelöscht (${weg} Datei(en) entfernt). Nächste Nummer: ${nextNr(RS.todayISO())}.`, 5000);
 }
 
+/* ---------- Offene Aufgaben pro Beleg ---------- */
+function aufgabenDef(a) {
+  if (a.storno) return [{ k: 'druck', t: 'Beleg gedruckt' }, { k: 'akte', t: 'In die Fahrzeugakte eingelegt' }];
+  const mode = RS.TYPES[a.typ].mode;
+  const L = [{ k: 'druck', t: 'Rechnung gedruckt' }, { k: 'akte', t: 'In die Fahrzeugakte eingelegt' }];
+  if (mode === 'igl') L.push(
+    { k: 'bzst', t: 'USt-IdNr. beim BZSt geprüft', h: 'Qualifizierte Bestätigungsabfrage ausdrucken und ablegen' },
+    { k: 'ausweis', t: 'Ausweis kopiert', h: 'Vom Käufer bzw. Abholer, bei Abholer auch Vollmacht' },
+    { k: 'gb', t: 'Gelangensbestätigung unterschrieben zurück' },
+    { k: 'papiere', t: 'Foto der neuen Zulassung erhalten', auto: x => (x.nachweise || []).length > 0 });
+  if (mode === 'ausfuhr') L.push(
+    { k: 'ausweis', t: 'Ausweis / Pass kopiert' },
+    { k: 'ausfuhr', t: 'Ausfuhrnachweis erhalten', h: 'Ausgangsvermerk der Zollstelle (ATLAS)', auto: x => (x.nachweise || []).length > 0 });
+  if (a.zahlart === 'bar' && (a.summe || 0) >= 1000000 && !L.some(x => x.k === 'ausweis')) L.push({ k: 'ausweis', t: 'Ausweis kopiert (Barzahlung ab 10.000 €, Geldwäschegesetz)' });
+  if (a.kaution && a.kaution.an) L.push({ k: 'kaution', t: 'Kaution erstattet oder geklärt', auto: x => (x.kaution.status || 'offen') !== 'offen', nur: true });
+  return L;
+}
+const istErledigt = (a, d) => !!((a.aufgaben || {})[d.k]) || (d.auto ? d.auto(a) : false);
+const offeneAufgaben = a => a.storniertDurch ? [] : aufgabenDef(a).filter(d => !istErledigt(a, d));
+function todoPill(a) {
+  const o = offeneAufgaben(a).length;
+  return o ? `<button class="todoBtn" data-a="todo" data-id="${a.id}">! ${o} offen</button>` : `<button class="todoBtn todoOk" data-a="todo" data-id="${a.id}">✓ erledigt</button>`;
+}
+function renderTodoBadges() {
+  const n = ARCHIV.filter(a => offeneAufgaben(a).length).length;
+  $('navTodo').style.display = n ? '' : 'none'; $('navTodo').textContent = '! ' + n;
+  $('todoBanner').innerHTML = n ? `<div class="warn" style="background:#fef9c3;border-color:#facc15;color:#713f12">! Bei <b>${n}</b> ${n === 1 ? 'Rechnung' : 'Rechnungen'} sind noch Aufgaben offen. <a href="#" id="todoGo">Anzeigen</a></div>` : '';
+  const g = $('todoGo'); if (g) g.onclick = e => { e.preventDefault(); $('nurTodo').checked = true; show('archiv'); };
+}
+let tdRec = null;
+function openTodo(a) {
+  tdRec = a;
+  $('tdTitle').textContent = `Aufgaben zu ${a.nr}`;
+  $('tdSub').textContent = `${a.kunde.firma || a.kunde.name || ''} · ${a.fz.marke || ''} ${a.fz.modell || ''} · ${RS.TYPES[a.typ].kurz}`;
+  $('tdList').innerHTML = aufgabenDef(a).map(d => {
+    const done = istErledigt(a, d), am = (a.aufgaben || {})[d.k];
+    const sub = d.auto && d.auto(a) && !am ? 'automatisch erkannt' : am ? 'erledigt am ' + RS.dateShort(am) : (d.h || '');
+    return `<label class="tdItem ${done ? 'done' : ''}"><input type="checkbox" data-k="${d.k}" ${done ? 'checked' : ''} ${d.nur ? 'disabled' : ''}><span>${esc(d.t)}<small>${esc(d.nur && !done ? 'wird abgehakt, sobald die Kaution erstattet ist' : sub)}</small></span></label>`;
+  }).join('');
+  $('todoModal').classList.add('on');
+}
+$('tdList').addEventListener('change', async e => {
+  const k = e.target.dataset.k; if (!k || !tdRec) return;
+  tdRec.aufgaben = tdRec.aufgaben || {};
+  if (e.target.checked) tdRec.aufgaben[k] = RS.todayISO(); else delete tdRec.aufgaben[k];
+  await storeInv(tdRec); openTodo(tdRec); renderArchiv();
+});
+$('tdClose').onclick = () => { $('todoModal').classList.remove('on'); tdRec = null; };
+function druckePdf(def) {
+  if (isMobile) { pdfMake.createPdf(def).open(); return; }   // Handy: PDF öffnen, dort über Teilen > Drucken
+  pdfMake.createPdf(def).getBlob(b => {
+    const url = URL.createObjectURL(b);
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(url, '_blank'); } setTimeout(() => { f.remove(); URL.revokeObjectURL(url); }, 60000); }, 400);
+    f.src = url; document.body.appendChild(f);
+  });
+}
+$('tdPrint').onclick = async () => {
+  if (!tdRec) return;
+  druckePdf(RS.buildInvoicePdf(RS.calc(tdRec, S), S, ICONS, AGB));
+  tdRec.aufgaben = tdRec.aufgaben || {}; tdRec.aufgaben.druck = RS.todayISO(); await storeInv(tdRec); openTodo(tdRec); renderArchiv();
+};
+$('druckBtn').onclick = () => druckePdf(RS.buildInvoicePdf(RS.calc(inv, S), S, ICONS, AGB));
+$('nurTodo').onchange = () => renderArchiv();
+
 function newInvoice() { inv = blankInv(); editingId = null; fill(); changed(); }
 function openInv(id, copy) {
   const a = ARCHIV.find(x => x.id === id); if (!a) return;
@@ -769,9 +848,11 @@ function kautionPill(a) {
   return `<span class="pill ${late ? 'p-late' : 'p-open'}">${RS.eur(a.kautionBetragC || 0)} offen · Frist ${RS.dateShort(a.kaution.frist)}</span>`;
 }
 function renderArchiv() {
+  renderTodoBadges();
   const q = $('such').value.trim().toLowerCase(), nurOffen = $('nurOffen').checked;
   const rows = ARCHIV.filter(a => {
     if (nurOffen && !(a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen')) return false;
+    if ($('nurTodo').checked && !offeneAufgaben(a).length) return false;
     if (!q) return true;
     return [a.nr, a.kunde.name, a.kunde.firma, a.kunde.land, a.fz.fin, a.fz.marke, a.fz.modell].join(' ').toLowerCase().includes(q);
   });
@@ -783,7 +864,7 @@ function renderArchiv() {
     <div><b>${offen.length} · ${RS.eur(offen.reduce((s, a) => s + (a.kautionBetragC || 0), 0))}</b><span>offene Kautionen</span></div><div><b style="color:${late.length ? '#b91c1c' : 'inherit'}">${late.length}</b><span>Kautionen über der Frist</span></div>`;
   const cnt = {}; ARCHIV.forEach(a => cnt[a.nr] = (cnt[a.nr] || 0) + 1);
   $('liste').innerHTML = rows.map(a => `<tr>
-    <td><b>${esc(a.nr)}</b>${cnt[a.nr] > 1 ? ' <span class="pill p-late">doppelt!</span>' : ''}</td><td>${RS.dateShort(a.datum)}</td><td>${esc(a.kunde.firma || a.kunde.name)}</td>
+    <td><b>${esc(a.nr)}</b>${cnt[a.nr] > 1 ? ' <span class="pill p-late">doppelt!</span>' : ''}<div style="margin-top:4px">${todoPill(a)}</div></td><td>${RS.dateShort(a.datum)}</td><td>${esc(a.kunde.firma || a.kunde.name)}</td>
     <td>${esc(a.fz.marke)} ${esc(a.fz.modell)}<br><span class="info">${esc(a.fz.fin)}</span></td><td>${esc(a.kunde.land)}</td>
     <td>${esc(RS.TYPES[a.typ].kurz)}${a.storno ? `<div class="belegart">${a.storno.art === 'storno' ? 'Storno' : 'Gutschrift'} zu ${esc(a.storno.zuNr)}</div>` : ''}${a.storniertDurch ? `<div><span class="pill p-keep">storniert durch ${esc(a.storniertDurch)}</span></div>` : ''}</td>
     <td style="text-align:right">${RS.eur(a.summe || 0)}</td><td>${kautionPill(a)}${(a.nachweise || []).length ? `<div class="nwlist">${a.nachweise.map((n, i) => `<a href="#" data-a="nw" data-i="${i}" data-id="${a.id}">📎 Nachweis ${i + 1} (${RS.dateShort(n.am)})</a>`).join('')}</div>` : ''}</td>
@@ -809,6 +890,7 @@ $('liste').onclick = async e => {
   if (b.dataset.a === 'storno') await stornieren(a);
   if (b.dataset.a === 'gs') openGutschrift(a);
   if (b.dataset.a === 'del') await loeschen(a);
+  if (b.dataset.a === 'todo') openTodo(a);
   if (b.dataset.a === 'nwadd') { nwTarget = a; $('nwFile').click(); }
   if (b.dataset.a === 'nw') await nachweisOeffnen(a, Number(b.dataset.i));
   if (b.dataset.a === 'keep') { if (!(await ask('Kaution einbehalten? Dann Rechnung mit Steuerberater als steuerpflichtig korrigieren.'))) return; a.kaution.status = 'einbehalten'; await storeInv(a); renderArchiv(); }
