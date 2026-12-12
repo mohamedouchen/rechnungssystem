@@ -236,9 +236,9 @@ function calc(inv, S) {
       add('gewaehr', `Verkauf zum Export in ein Drittland. Die Gewährleistung ist ausgeschlossen, soweit gesetzlich zulässig. ${vb}`,
         { fr: `Vente pour l’exportation vers un pays tiers. Toute garantie est exclue dans la mesure permise par la loi. ${vbx.fr}`, en: `Sale for export to a non-EU country. Any warranty is excluded to the extent permitted by law. ${vbx.en}` });
     } else {
-      add('gewaehr', 'Die Verjährungsfrist für Mängelansprüche wird auf ein Jahr ab Übergabe verkürzt. Der Käufer wurde vor Vertragsschluss eigens hierüber in Kenntnis gesetzt; die Verkürzung wird ausdrücklich und gesondert vereinbart (§ 476 Abs. 2 BGB). ' + vb,
-        { fr: `Le délai de prescription des droits pour vices est réduit à un an à compter de la remise. L’acheteur en a été spécialement informé avant la conclusion du contrat ; cette réduction est convenue expressément et séparément (§ 476 al. 2 BGB). ${vbx.fr}`,
-          en: `The limitation period for claims for defects is reduced to one year from handover. The buyer was specifically informed of this before the contract was concluded; the reduction is expressly and separately agreed (Sec. 476(2) German Civil Code). ${vbx.en}` });
+      add('gewaehr', 'Gewährleistungsverkürzung auf 12 Monate: Die Gewährleistung wird auf 12 Monate ab Übergabe verkürzt. Der Käufer wurde vor Vertragsschluss gesondert darauf hingewiesen und ist ausdrücklich einverstanden (§ 476 Abs. 2 BGB). ' + vb,
+        { fr: `Réduction de la garantie à 12 mois : la garantie est réduite à 12 mois à compter de la remise. L’acheteur en a été informé séparément avant la conclusion du contrat et l’accepte expressément (§ 476 al. 2 BGB). ${vbx.fr}`,
+          en: `Warranty reduced to 12 months: the warranty is reduced to 12 months from handover. The buyer was informed of this separately before the contract was concluded and expressly agrees (Sec. 476(2) German Civil Code). ${vbx.en}` });
       gesondert = true;
     }
     if (inv.hinweisUnfall) add('zustand', 'Das Fahrzeug ist ein Gebrauchtfahrzeug und wird wie besichtigt und Probe gefahren verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.',
