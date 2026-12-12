@@ -42,6 +42,8 @@ textarea{resize:vertical;min-height:54px}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .warn{background:var(--warnbg);border:1px solid #f5d39a;color:var(--warn);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
 .warn div+div{margin-top:4px}
+input.ocr,textarea.ocr{background:#fef9c3 !important;border-color:#facc15 !important}
+.scan{float:right;margin-top:-4px}
 .info{color:var(--mut);font-size:12.5px}
 .preview{position:sticky;top:70px}
 .pvwrap{position:relative;height:calc(100vh - 150px)}
@@ -130,7 +132,7 @@ nav button.on .todo{background:#fde047}
   </div>
 
   <div class="card" id="vkCard" style="display:none">
-    <h2>Verkäufer (Privatperson, Eigentümer des Fahrzeugs)</h2>
+    <h2>Verkäufer (Privatperson, Eigentümer des Fahrzeugs) <button class="btn sm scan" data-scan="verkaeufer" title="Foto vom Ausweis oder Pass, Vorder- und Rückseite">📷 Ausweis einlesen</button></h2>
     <div class="row">
       <label class="c6">Name<input id="vk_name" autocomplete="off"></label>
       <label class="c6">Straße, Nr.<input id="vk_strasse" autocomplete="off"></label>
@@ -143,7 +145,7 @@ nav button.on .todo{background:#fde047}
   </div>
 
   <div class="card">
-    <h2>Käufer</h2>
+    <h2>Käufer <button class="btn sm scan" data-scan="kunde" title="Foto vom Ausweis oder Pass, Vorder- und Rückseite">📷 Ausweis einlesen</button></h2>
     <div class="row">
       <label class="c6">Name<input id="k_name" autocomplete="off" list="kunden" placeholder="Tippen für Stammkunden …"></label>
       <label class="c6">Firma (optional)<input id="k_firma" autocomplete="off" list="kunden"></label>
@@ -165,7 +167,7 @@ nav button.on .todo{background:#fde047}
   </div>
 
   <div class="card">
-    <h2>Fahrzeug &amp; Preis</h2>
+    <h2>Fahrzeug &amp; Preis <button class="btn sm scan" data-scan="fz" title="Foto vom Fahrzeugschein (Zulassungsbescheinigung Teil I)">📷 Fahrzeugschein einlesen</button></h2>
     <div class="row">
       <label class="c4">Marke<input id="fz_marke"></label>
       <label class="c4">Modell<input id="fz_modell"></label>
@@ -31597,6 +31599,143 @@ const API = { DEFAULT_SETTINGS, EU, DRITTLAND, TYPES, SPRACHEN, regionOf, sugges
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.RS = API;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
+<script>/* Auslesen von Ausweis/Pass (MRZ + Adresse) und Fahrzeugschein (Zulassungsbescheinigung Teil I) aus OCR-Text */
+(function (root) {
+  const W = [7, 3, 1];
+  const val = c => c === '<' ? 0 : /\d/.test(c) ? Number(c) : c.charCodeAt(0) - 55;
+  const check = s => [...s].reduce((a, c, i) => a + val(c) * W[i % 3], 0) % 10;
+  const toDigit = s => s.replace(/O|Q|D/g, '0').replace(/I|L/g, '1').replace(/Z/g, '2').replace(/S/g, '5').replace(/B/g, '8').replace(/G/g, '6');
+  const toAlpha = s => s.replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S').replace(/8/g, 'B').replace(/2/g, 'Z').replace(/6/g, 'G');
+  const tc = s => s.toLowerCase().replace(/(^|[\s\-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+
+  function mrzLines(text) {
+    return text.split(/\n/).map(l => l.toUpperCase().replace(/[«‹(\[{]/g, '<').replace(/\s+/g, '').replace(/[^A-Z0-9<]/g, ''))
+      .filter(l => l.length >= 28 && (l.match(/</g) || []).length >= 2);
+  }
+  // Dokumentnummer mit Prüfziffer; probiert gängige Verwechslungen (O/0, I/1 …)
+  function docNr(raw, cd) {
+    const cands = [raw, toDigit(raw), raw.replace(/O/g, '0'), raw.replace(/0/g, 'O')];
+    for (const c of cands) if (/\d/.test(cd) && check(c) === Number(cd)) return { nr: c.replace(/<+$/, ''), ok: true };
+    return { nr: raw.replace(/<+$/, ''), ok: false };
+  }
+  function names(s) {
+    const [sur, giv = ''] = s.replace(/<+$/, '').split('<<');
+    const f = x => tc(toAlpha(x).replace(/</g, ' ').trim());
+    return { nach: f(sur), vor: f(giv) };
+  }
+  const LAND = { D: 'Deutschland', DEU: 'Deutschland', FRA: 'Frankreich', BEL: 'Belgien', NLD: 'Niederlande', POL: 'Polen', MAR: 'Marokko', TUR: 'Türkei', ITA: 'Italien', ESP: 'Spanien', AUT: 'Österreich', LUX: 'Luxemburg', DZA: 'Algerien', TUN: 'Tunesien', ROU: 'Rumänien', BGR: 'Bulgarien', CZE: 'Tschechien', NOR: 'Norwegen', CHE: 'Schweiz', GBR: 'Großbritannien', UKR: 'Ukraine', LBN: 'Libanon', SYR: 'Syrien', IRQ: 'Irak' };
+
+  function parseMRZ(text) {
+    const L = mrzLines(text);
+    // TD3 (Pass): 2 x 44
+    for (let i = 0; i < L.length - 1; i++) {
+      const a = L[i], b = L[i + 1];
+      if (/^P/.test(a) && a.length >= 40 && b.length >= 40) {
+        const n = names(a.slice(5, 44)); const d = docNr(b.slice(0, 9), b[9]);
+        return { art: 'Pass', ...n, ausweis: d.nr, nrOk: d.ok, staat: (b.slice(10, 13).replace(/<+/g, '')) };
+      }
+    }
+    // TD1 (Personalausweis): 3 x 30
+    for (let i = 0; i < L.length - 2; i++) {
+      const a = L[i], c = L[i + 2];
+      if (/^[IAC]/.test(a) && a.length >= 28) {
+        let d = docNr(a.slice(5, 14), a[14]);
+        if (!d.ok) for (let k = 14; k >= 5 && !d.ok; k--) { const x = a.slice(0, k) + a.slice(k + 1); const t = docNr(x.slice(5, 14), x[14]); if (t.ok) d = t; }   // ein Zeichen zu viel erkannt
+        if (!d.ok) for (let k = 5; k < 15 && !d.ok; k++) for (const ch of '0123456789') { const x = a.slice(0, k) + ch + a.slice(k + 1); const t = docNr(x.slice(5, 14), x[14]); if (t.ok && /^[A-Z0-9]{9}$/.test(t.nr)) { d = { nr: t.nr, ok: false }; break; } }
+        if (a[14] === '<' && a.length >= 30) d = { nr: (a.slice(5, 14) + a.slice(15, 29)).replace(/<.*$/, ''), ok: true }; // lange Nr. (z. B. Frankreich alt)
+        const n = names(c);
+        return { art: 'Ausweis', ...n, ausweis: d.nr, nrOk: d.ok, staat: L[i + 1].slice(15, 18).replace(/<+/g, '') || a.slice(2, 5).replace(/<+/g, '') };
+      }
+    }
+    return null;
+  }
+
+  function parseAdresse(text) {
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    let plzort = '', strasse = '';
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/\b(\d{5})\s+([A-ZÄÖÜ][A-ZÄÖÜa-zäöüß.\- ]{2,40})/);
+      if (m && !/<</.test(lines[i])) {
+        plzort = m[1] + ' ' + tc(m[2].trim());
+        // Straße steht beim Personalausweis in der Zeile darunter, sonst darüber
+        for (const j of [i + 1, i - 1, i + 2]) {
+          const s = lines[j] && lines[j].match(/([A-ZÄÖÜ][A-ZÄÖÜa-zäöüß.\- ]{2,40}?\.?\s*\d{1,4}\s?[a-zA-Z]?)\s*$/);
+          if (s && !/\d{5}/.test(lines[j]) && !/<</.test(lines[j])) { strasse = tc(s[1].replace(/STR\b\.?/i, 'str.').trim()).replace(/strasse\b/gi, 'straße').replace(/ Str\./g, ' Str.'); break; }
+        }
+        break;
+      }
+    }
+    if (!strasse) for (const l of lines) { const s = l.match(/^\W*([A-ZÄÖÜ][A-ZÄÖÜa-zäöüß.\- ]{3,40}(?:STR(?:ASSE|\.)|WEG|PLATZ|ALLEE|RING|GASSE|DAMM|STRAẞE|STRAßE)\s*\d{1,4}\s?[a-zA-Z]?)\s*$/i); if (s && !/<</.test(l)) { strasse = tc(s[1].replace(/(\D)(\d)/, '$1 $2')).replace(/strasse\b/gi, 'straße'); break; } }
+    return { plzort, strasse };
+  }
+
+  function parseAusweis(text, mrzText) {
+    const r = parseMRZ(mrzText || text) || parseMRZ(text) || {};
+    const out = {};
+    if (r.nach) out.name = [r.vor, r.nach].filter(Boolean).join(' ');
+    if (r.ausweis) out.ausweis = r.ausweis;
+    if (r.staat && LAND[r.staat]) out.land = LAND[r.staat];
+    const a = parseAdresse(text);
+    if (a.plzort) out.plzort = a.plzort;
+    if (a.strasse) out.strasse = a.strasse;
+    // Personalausweis-Vorderseite ohne MRZ: Nummer oben rechts (9 Zeichen, Buchstaben+Ziffern)
+    if (!out.ausweis) { const m = text.match(/\b([CFGHJKLMNPRTVWXYZ][CFGHJKLMNPRTVWXYZ0-9]{8})\b/); if (m && /\d/.test(m[1])) out.ausweis = m[1]; }
+    out._mrzOk = !!r.nrOk;
+    return out;
+  }
+
+  const MARKEN = ['ALFA ROMEO', 'AUDI', 'BMW', 'CITROEN', 'CUPRA', 'DACIA', 'DS', 'FIAT', 'FORD', 'HONDA', 'HYUNDAI', 'JAGUAR', 'JEEP', 'KIA', 'LAND ROVER', 'LEXUS', 'MAZDA', 'MERCEDES-BENZ', 'MINI', 'MITSUBISHI', 'NISSAN', 'OPEL', 'PEUGEOT', 'PORSCHE', 'RENAULT', 'SEAT', 'SKODA', 'SMART', 'SUBARU', 'SUZUKI', 'TESLA', 'TOYOTA', 'VOLKSWAGEN', 'VW', 'VOLVO', 'IVECO', 'MAN', 'CHEVROLET', 'CHRYSLER', 'DODGE', 'INFINITI', 'MASERATI', 'FERRARI', 'LAMBORGHINI', 'BENTLEY', 'ROLLS-ROYCE', 'POLESTAR', 'BYD', 'MG'];
+  const SCHOEN = { 'VOLKSWAGEN': 'VW', 'MERCEDES-BENZ': 'Mercedes-Benz', 'ALFA ROMEO': 'Alfa Romeo', 'LAND ROVER': 'Land Rover', 'ROLLS-ROYCE': 'Rolls-Royce', 'SKODA': 'Škoda', 'CITROEN': 'Citroën' };
+  const FARBEN = { SCHWARZ: 'Schwarz', WEISS: 'Weiß', 'WEIß': 'Weiß', GRAU: 'Grau', SILBER: 'Silber', BLAU: 'Blau', ROT: 'Rot', 'GRÜN': 'Grün', GRUEN: 'Grün', BEIGE: 'Beige', BRAUN: 'Braun', GELB: 'Gelb', ORANGE: 'Orange', VIOLETT: 'Violett', GOLD: 'Gold' };
+
+  function fin(text) {
+    const ok = x => /^[A-HJ-NPR-Z0-9]{17}$/.test(x) && /[A-Z]/.test(x) && /\d{4}$/.test(x);
+    const fix = x => x.replace(/[OQ]/g, '0').replace(/I/g, '1');
+    const lines = text.toUpperCase().split('\n').map(l => l.split(/[^A-Z0-9]+/).filter(Boolean));
+    for (const tk of lines) for (const t of tk) if (t.length === 17 && ok(fix(t))) return fix(t);
+    for (const tk of lines) for (let i = 0; i < tk.length; i++) {
+      let s = '';
+      for (let j = i; j < tk.length && s.length < 17 && tk[j].length >= 3; j++) { s += tk[j]; if (s.length === 17 && j > i && ok(fix(s))) return fix(s); }
+    }
+    return '';
+  }
+
+  function parseFahrzeugschein(text) {
+    const T = text.toUpperCase(), out = {};
+    const f = fin(text); if (f) out.fin = f;
+    // Marke: bekannteste zuerst (Feld D.1)
+    const d1 = T.match(/D\.?\s?1[^A-Z0-9]{0,6}([A-Z][A-Z\- ]{1,20})/);
+    let marke = '';
+    for (const m of MARKEN) if (new RegExp('(^|[^A-Z])' + m.replace('-', '[- ]?') + '([^A-Z]|$)').test(d1 ? d1[1] : '')) { marke = m; break; }
+    if (!marke) for (const m of MARKEN) if (m.length > 2 && new RegExp('(^|[^A-Z])' + m.replace('-', '[- ]?') + '([^A-Z]|$)').test(T)) { marke = m; break; }
+    if (!marke && /(^|[^A-Z])(BMW|VW|MG|DS)([^A-Z]|$)/.test(T)) marke = T.match(/(^|[^A-Z])(BMW|VW|MG|DS)([^A-Z]|$)/)[2];
+    if (marke) out.marke = SCHOEN[marke] || (marke.length <= 3 ? marke : tc(marke));
+    // Handelsbezeichnung (D.3)
+    const d3 = text.match(/D\.?\s?3[^A-Za-z0-9]{0,6}([A-Za-z0-9][A-Za-z0-9 .\-\/]{1,30})/);
+    if (d3) out.modell = d3[1].replace(/\s+[A-Z]?$/, '').trim();
+    else if (marke) {   // Feldnummer nicht erkannt: D.3 steht zwei Zeilen unter der Marke (D.1, D.2, D.3)
+      const ls = text.split('\n').map(l => l.trim()).filter(Boolean);
+      const i = ls.findIndex(l => l.toUpperCase().includes(marke.split(' ')[0]));
+      const z = i >= 0 && ls[i + 2] ? ls[i + 2].replace(/^\S{1,3}\s+/, '').trim() : '';
+      if (z && z.length <= 30 && !/\d{2}\.\d{2}\.\d{4}|[A-HJ-NPR-Z0-9]{17}/.test(z)) out.modell = z;
+    }
+    // Erstzulassung (B): früheste Datumsangabe
+    const ds = [...text.matchAll(/\b(\d{2})\.(\d{2})\.((?:19|20)\d{2})\b/g)].map(m => ({ d: m[3] + m[2] + m[1], m: Number(m[2]), y: m[3] }))
+      .filter(x => x.m >= 1 && x.m <= 12).sort((a, b) => a.d.localeCompare(b.d));
+    if (ds.length) out.ez = ds[0].m + '/' + ds[0].y;
+    // Kennzeichen (A)
+    const kz = T.match(/(?:^|\n|\bA\b[^A-Z0-9]{0,4})([A-ZÄÖÜ]{1,3})[ \-]([A-Z]{1,2})[ \-]?(\d{1,4})(E|H)?(?=\s|$)/m);
+    if (kz) out.kennzeichen = `${kz[1]}-${kz[2]} ${kz[3]}${kz[4] || ''}`;
+    // Farbe (R)
+    for (const [k, v] of Object.entries(FARBEN)) if (new RegExp('(^|[^A-ZÄÖÜ])' + k + '([^A-ZÄÖÜ]|$)').test(T)) { out.farbe = v; break; }
+    return out;
+  }
+
+  const API = { parseMRZ, parseAusweis, parseAdresse, parseFahrzeugschein, check };
+  if (typeof module !== 'undefined') module.exports = API; else root.OCRP = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<input type="file" id="scanFile" accept="image/*" multiple hidden>
 <script>
 const AGB = [{"h": true, "t": "I. Kaufvertrag, Übertragung von Rechten und Pflichten"}, {"h": false, "t": "1. Der Käufer ist an die Bestellung zehn Tage, bei Nutzfahrzeugen zwei Wochen, gebunden. Der Kaufvertrag ist abgeschlossen, wenn der Verkäufer die Annahme der Bestellung des Kaufgegenstandes innerhalb dieser Frist schriftlich bestätigt hat oder die Lieferung ausgeführt ist."}, {"h": false, "t": "2. Die Übertragung von Rechten und Pflichten aus dem Kaufvertrag bedarf der vorherigen schriftlichen Zustimmung des Vertragspartners."}, {"h": false, "t": "3. Im Einzelfall zwischen den Vertragsparteien getroffene Vereinbarungen (auch Nebenabreden, Ergänzungen und Änderungen) haben in jedem Fall Vorrang vor diesen Geschäftsbedingungen."}, {"h": true, "t": "II. Zahlung, Zahlungsverzug, Aufrechnung"}, {"h": false, "t": "1. Der Kaufpreis, die Preise für Nebenleistungen und verauslagte Kosten sind bei Übergabe des Kaufgegenstandes - spätestens jedoch acht Tage nach Zugang der schriftlichen Bereitstellungsanzeige und Aushändigung oder Übersendung der Rechnung - zur Zahlung in bar fällig."}, {"h": false, "t": "2. Zahlungsanweisungen, Schecks und Wechsel werden nur nach besonderer schriftlicher Vereinbarung und nur zahlungshalber angenommen unter Berechnung aller Einziehungs - und Diskontspesen"}, {"h": false, "t": "3. Sind zwischen Verkäufer und Käufer Teilzahlungen vereinbart und ist der Käufer eine juristische Person oder ist der Kredit nach dem Inhalt des Vertrages für seine bereits ausgeübte gewerbliche oder selbstständige berufliche Tätigkeit bestimmt, wird die gesamte Restschuld - ohne Rücksicht auf die Fälligkeit etwaiger Wechsel - einschließlich bis zum Fälligkeitstag aufgelaufener vereinbarter Zinsen fällig, wenn der Käufer mit mindestens zwei aufeinander folgenden Teilzahlungen ganz oder teilweise und mindestens 10%, bei einer Laufzeit des Kreditvertrages über drei Jahre mit 5% des Teilzahlungspreises in Verzug ist. Die gesamte Restschuld wird ferner fällig, wenn der Käufer seine Zahlungen allgemein eingestellt oder wenn über sein Vermögen das Insolvenzverfahren beantragt ist."}, {"h": false, "t": "Statt die Restschuld zu verlangen, kann der Verkäufer - unbeschadet seiner Rechte aus Abschnitt VI Ziffer 2 - dem Käufer schriftlich eine Nachfrist von zwei Wochen zur Zahlung des rückständigen Betrages setzen mit der Erklärung, dass er bei Nichtzahlung innerhalb der Nachfrist die Erfüllung des Vertrages durch den Käufer ablehne. Nach erfolglosem Ablauf der Nachfrist ist der Verkäufer berechtigt, durch schriftliche Erklärung vom Vertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen; der Anspruch auf Erfüllung ist ausgeschlossen."}, {"h": false, "t": "4. Eine zwischen Verkäufer und Käufer getroffene Vereinbarung von Teilzahlungen, die nicht unter Ziffer 3 fällt, kann der Verkäufer kündigen und Zahlung der Restschuld verlangen, wenn"}, {"h": false, "t": "a) der Käufer mit mindestens zwei aufeinander folgenden Teilzahlungen ganz oder teilweise in Verzug kommt und der rückständige Betrag mindestens 10%, bei einer Laufzeit der Teilzahlungen von mehr als drei Jahren mindestens 5% des Teilzahlungspreises beträgt und"}, {"h": false, "t": "b) der Verkäufer dem Käufer erfolglos eine zweiwöchige Frist zur Zahlung des rückständigen Betrages mit der Erklärung gesetzt hat, dass er bei Nichtzahlung innerhalb der Frist die gesamte Restschuld verlange."}, {"h": false, "t": "Verlangt der Verkäufer Zahlung der Restschuld, so vermindert sich diese um die Zinsen und sonstigen laufzeitabhängigen Kosten der Teilzahlungen, die bei staffelmäßiger Berechnung auf die Zeit nach Fälligkeit der Restschuld entfallen"}, {"h": false, "t": "Statt Zahlung der Restschuld zu verlangen, kann der Verkäufer im Falle des Absatzes 1 a) unbeschadet seiner Rechte aus Abschnitt VI Ziffer 2 dem Käufer schriftlich eine Nachfrist von zwei Wochen setzen mit der Erklärung, dass er bei Nichtzahlung innerhalb einer Nachfrist die Erfüllung des Vertrages durch den Käufer ablehne und von diesem zurücktrete. Nach erfolglosem Ablauf der Nachfrist kann der Verkäufer durch schriftliche Erklärung vom Vertrag zurücktreten; der Anspruch auf Erfüllung ist ausgeschlossen."}, {"h": false, "t": "5. Gegen die Ansprüche des Verkäufers kann der Käufer nur dann aufrechnen, wenn die Gegenforderung des Käufers unbestritten ist oder ein rechtskräftiger Titel vorliegt; ein Zurückbehaltungsrecht kann der Käufer nur geltend machen, soweit es auf Ansprüchen aus dem Kaufvertrag beruht."}, {"h": false, "t": "6. Verzugszinsen werden mit 5% über dem von der Deutschen Bundesbank bekannt gegebenen Basiszinssatz berechnet. Sie sind höher oder niedriger anzusetzen, wenn der Verkäufer eine Belastung mit einem höheren Zinssatz oder der Käufer eine geringere Belastung nachweist."}, {"h": true, "t": "III. Lieferung und Lieferverzug"}, {"h": false, "t": "1. Liefertermine und Lieferfristen, die verbindlich oder unverbindlich vereinbart werden können, sind schriftlich anzugeben, Lieferfristen beginnen mit Vertragsabschluss. Werden nachträglich schriftlich Vertragsveränderungen vereinbart, ist erforderlichenfalls gleichzeitig ein neuer Liefertermin oder eine neue Lieferfrist zu vereinbaren."}, {"h": false, "t": "2. Der Käufer kann zehn Tage - bei Nutzfahrzeugen vier Wochen - nach Überschreiten eines unverbindlichen Liefertermins oder einer unverbindlichen Lieferfrist den Verkäufer schriftlich auffordern, binnen angemessener Frist zu liefern mit dem Hinweis, dass er die Abnahme des Kaufgegenstandes nach Ablauf der Frist ablehne. Mit dem Zugang der Aufforderung kommt der Verkäufer in Verzug. Der Käufer kann neben Lieferung Ersatz eines durch die Verzögerung etwa entstandenen Schadens verlangen, dieser Anspruch beschränkt sich bei leichter Fahrlässigkeit des Verkäufers auf höchstens 5% des vereinbarten Kaufpreises."}, {"h": false, "t": "3. Nach erfolglosem Ablauf der Nachfrist ist der Käufer berechtigt, durch schriftliche Erklärung vom Kaufvertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen; dieser beschränkt sich bei leichter Fahrlässigkeit auf höchstens 10 % des vereinbarten Kaufpreises. Ist der Käufer eine juristische Person des öffentlichen Rechts, ein öffentlich rechtliches Sondervermögen oder ein Unternehmer, der bei Abschluss des Vertrages in Ausübung seiner gewerblichen oder selbstständigen beruflichen Tätigkeit handelt, steht ihm ein Schadensersatzanspruch bei Vorsatz oder grober Fahrlässigkeit des Verkäufers zu."}, {"h": false, "t": "Der Anspruch auf Lieferung ist in den Fällen dieser Ziffer ausgeschlossen."}, {"h": false, "t": "4. Wird dem Verkäufer, während er in Verzug ist, die Lieferung durch Zufall unmöglich, so haftet er gleichwohl nach Maßgabe der Ziffern 2 und 3, es sei denn, dass der Schaden auch bei rechtzeitiger Lieferung eingetreten sein würde."}, {"h": false, "t": "5. Wird ein verbindlicher Liefertermin oder eine verbindliche Lieferfrist überschritten, kommt der Verkäufer bereits mit Überschreiten des Liefertermins oder der Lieferfrist in Verzug. Die Rechte des Käufers bestimmen sich dann nach Ziffer 2 Satz 3 sowie nach Ziffer 3 und 4 dieses Abschnittes."}, {"h": true, "t": "IV. Abnahme"}, {"h": false, "t": "1. Der Käufer hat das Recht, innerhalb von acht Tagen nach Zugang der Bereitstellungsanzeige den Kaufgegenstand am vereinbarten Abnahmeort zu prüfen und die Pflicht innerhalb dieser Frist den Kaufgegenstand abzunehmen."}, {"h": false, "t": "2. Eine etwaige Probefahrt vor Abnahme ist in den Grenzen üblicher Probefahrten bis höchstens 20 Km zu halten."}, {"h": false, "t": "3. Bleibt der Käufer mit der Abnahme des Kaufgegenstandes länger als acht Tage ab Zugang der Bereitstellungsanzeige vorsätzlich oder grob fahrlässig im Rückstand, so kann der Verkäufer dem Käufer schriftlich eine Nachfrist von acht Tagen setzen mit der Erklärung, dass er nach Ablauf dieser Frist eine Abnahme ablehne. Nach erfolglosem Ablauf der Nachfrist ist der Verkäufer berechtigt, durch schriftliche Erklärung vom Kaufvertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen. Der Setzung einer Nachfrist bedarf es nicht, wenn der Käufer die Abnahme ernsthaft und endgültig verweigert oder offenkundig auch innerhalb der Nachfrist zur Zahlung des Kaufpreises nicht imstande ist. Bei Nutzfahrzeugen bedarf es in diesen Fällen auch nicht der Bereitstellung."}, {"h": false, "t": "4. Verlangt der Verkäufer Schadenersatz, so beträgt dieser 15% des vereinbarten Kaufpreises. Der Schadensbetrag ist höher oder niedriger anzusetzen, wenn der Verkäufer einen höheren oder der Käufer einen geringeren Schaden nachweist."}, {"h": true, "t": "V. Eigentumsvorbehalt"}, {"h": false, "t": "1. Der Kaufgegenstand bleibt bis zum Ausgleich der dem Verkäufer auf Grund des Kaufvertrages zustehenden Forderungen Eigentum des Verkäufers. Der Eigentumsvorbehalt bleibt auch bestehen für alle Forderungen, die der Verkäufer gegen den Käufer im Zusammenhang mit dem Kaufgegenstand z.B. auf Grund von Reparaturen oder Ersatzteillieferungen sowie sonstigen Leistungen einschließlich Treibstofflieferungen nachträglich erwirbt. Ist der Käufer eine juristische Person des öffentlichen Rechts, ein öffentlich rechtliches Sondervermögen oder ein Unternehmer, der bei Abschluss des Vertrages in Ausübung seiner gewerblichen oder selbständigen beruflichen Tätigkeit handelt, gilt der Eigentumsvorbehalt auch für die Forderungen, die der Verkäufer aus seinen laufenden Geschäftsbeziehungen gegenüber dem Käufer hat. Während der Dauer des Eigentumsvorbehalts steht das Recht zum Besitz des Fahrzeugbriefes dem Verkäufer zu. Auf Verlangen des Käufers ist der Verkäufer zum Verzicht auf den Eigentumsvorbehalt verpflichtet, wenn der Käufer sämtliche mit dem Kaufgegenstand im Zusammenhang stehende Forderungen erfüllt hat und für die übrigen Forderungen aus der laufenden Geschäftsbeziehung eine angemessene Sicherung besteht."}, {"h": false, "t": "2. Der Verkäufer kann den Kaufgegenstand herausverlangen, wenn"}, {"h": false, "t": "a) bei einem unter Abschnitt III Ziffer 3 Absatz 1 genannten Käufer die dort erwähnten Voraussetzungen oder"}, {"h": false, "t": "b) bei einem unter Abschnitt III Ziffer 4 genannten Käufer die dort erwähnten Voraussetzungen vorliegen oder jener Käufer die eidesstattliche Versicherung hat oder"}, {"h": false, "t": "c) der Käufer seiner Verpflichtung aus den nachstehenden Ziffern 3 oder 4 nicht nachkommt. Zurückbehaltungsrechte des Käufers , die nicht auf dem Kaufvertrag beruhen, sind ausgeschlossen."}, {"h": false, "t": "Nimmt der Verkäufer den Kaufgegenstand wieder an sich, so sind Verkäufer und Käufer sich darüber einig, dass der Verkäufer dem Käufer den gewöhnlichen Verkaufswert des Kaufgegenstandes im Zeitpunkt der Rücknahme vergütet. Auf Wunsch des Käufers, der nur unverzüglich nach Rücknahme des Kaufgegenstandes geäußert werden kann, wird nach Wahl des Käufers ein öffentlich bestellter und vereidigter Sachverständiger, z.B. der Deutsche Automobil Treuhand GmbH (DAT), den gewöhnlichen Verkaufswert ermitteln. Der Verkäufer kann dem Käufer erneut schriftlich eine angemessene Frist zur Erfüllung seiner Verpflichtung setzen und ankündigen, dass er, wenn der Käufer sie innerhalb dieser Frist erfüllt, die Rückgabe des Kaufgegenstandes unter Berücksichtigung des gezahlten gewöhnlichen Verkaufswertes anbieten werde. Außer im Falle des Abschnitts III Ziffer 4 trägt der Käufer sämtliche Kosten der Rücknahme und der Verwertung des Kaufgegenstandes. Die Verwertungskosten betragen ohne Nachweis 5% des Verwertungserlöses. Sie sind höher oder niedriger anzusetzen, wenn der Verkäufer höhere oder der Käufer niedrigere Kosten nachweist."}, {"h": false, "t": "3. Solange der Eigentumsvorbehalt besteht, sind nur mit vorheriger schriftlicher Zustimmung des Verkäufers eine Veräußerung, Verpfändung, Sicherungsübereignung, Vermietung und anderweitige, die Sicherung des Verkäufers beeinträchtigende Überlassung oder Veränderung des Kaufgegenstandes zulässig."}, {"h": false, "t": "4. Bei Zugriffen von Dritten, insbesondere bei Pfändung des Kaufgegenstandes oder bei Ausübung des Unternehmerpfandrechts einer Werkstatt, hat der Käufer dem Verkäufer unverzüglich schriftlich Mitteilung zu machen sowie den Dritten unverzüglich auf den Eigentumsvorbehalt des Verkäufers hinzuweisen."}, {"h": false, "t": "5. Wurde der Abschluss einer Vollkasko-Versicherung vereinbart, hat der Käufer diese unverzüglich für die Dauer des Eigentumsvorbehalts mit einer angemessenen Selbstbeteiligung abzuschließen mit der Maßgabe, dass die Rechte aus dem Versicherungsvertrag dem Verkäufer zustehen. Der Käufer ermächtigt den Verkäufer, für sich einen Sicherungsschein über die Fahrzeugvollversicherung zu beantragen und Auskunft über das vorgenannte Versicherungsverhältnis einzuholen. Kommt der Käufer dieser Verpflichtung trotz schriftlicher Mahnung des Verkäufers nicht nach, kann der Verkäufer selbst die Vollkasko-Versicherung auf Kosten des Käufers abschließen, die Versicherungsprämien verauslagen und als Teile der Forderung aus dem Kaufvertrag einziehen."}, {"h": true, "t": "VI. Gewährleistung"}, {"h": false, "t": "Sofern der Käufer kein Verbraucher ist wird der Kaufgegenstand unter Ausschluss jeder Gewährleistung verkauft. Bei Fehlen einer zugesicherten Eigenschaft bleibt ein Anspruch auf Schadenersatz wegen Nichterfüllung unberührt."}, {"h": false, "t": "Falls der Käufer Verbraucher ist gelten die gesetzlichen Gewährleistungsrechte."}, {"h": true, "t": "VII. Haftung"}, {"h": false, "t": "1. Der Verkäufer haftet nach Maßgabe der nachfolgenden Bestimmungen für Schäden - gleich aus welchen Rechtsgrund -,wenn er, sein gesetzlicher Vertreter oder sein Erfüllungsgehilfe sie schuldhaft verursacht hat."}, {"h": false, "t": "Bei leichter Fahrlässigkeit haftet er beschränkt: Die Haftung besteht nur, soweit der Schaden Leistungen von Versicherungen übersteigt und Drittschaden nicht im Rahmen des Gesetzes über die Pflichtversicherung für Kraftfahrzeughalter ersetzt wird. Die Haftung beschränkt sich dabei der Höhe nach auf die jeweiligen Mindestversicherungssummen nach dem Gesetz über die Pflichtversicherung für Kraftfahrzeughalter. Nicht ersetzt werden jedoch Wertminderung des Kaufgegenstandes, entgangene Nutzung, insbesondere Mietwagenkosten, entgangener Gewinn, Abschleppkosten und Wageninhalt sowie Ladung."}, {"h": false, "t": "2. Unabhängig von einem Verschulden des Verkäufers bleibt eine etwaige Haftung des Verkäufers nach dem Produkthaftungsgesetz unberührt."}, {"h": false, "t": "3. Der Verkäufer haftet während seines Verzuges auch für den zufälligen Untergang des Kaufgegenstandes. Im Übrigen sind Ansprüche wegen Lieferverzuges in Abschnitt IV abschließend geregelt."}, {"h": false, "t": "4. Ansprüche des Käufers gegen den Verkäufer wegen Fehlens zugesicherter Eigenschaften gemäß Abschnitt VII Satz 2 bleiben unberührt."}, {"h": false, "t": "5. Ausgeschlossen ist die persönliche Haftung der gesetzlichen Vertreter, Erfüllungsgehilfen und Betriebsangehörigen des Verkäufers für von ihnen durch leichte Fahrlässigkeit verursachte Schäden."}, {"h": true, "t": "VIII. Schiedsgutachtverfahren"}, {"h": false, "t": "(Gilt nur für gebrauchte Fahrzeuge mit einem zulässigen Gesamtgewicht von nicht mehr als 2,8t)"}, {"h": false, "t": "1. Soweit der Verkäufer des Gebrauchtwagen-Vertrauenssiegel des Zentralverbandes Deutsches Kraftfahrzeuggewerbe e.V. (ZDK) führt, können die Parteien bei Streitigkeiten aus dem Kaufvertrag - mit Ausnahme über den Kaufpreis - die für den Sitz des Verkäufers zuständige Schiedsstelle für den Gebrauchtwagenhandel anrufen. Die Anrufung muss schriftlich und unverzüglich nach Kenntnis des Streitpunktes, soweit es sich um Garantieansprüche handelt, spätestens acht Tage seit Ablauf der Garantiefrist, in allen anderen Fällen spätestens vor Ablauf von drei Monaten seit Übergabe des Kaufgegenstandes, erfolgen."}, {"h": false, "t": "2. Durch die Entscheidung der Schiedsstelle wird der Rechtsweg nicht ausgeschlossen."}, {"h": false, "t": "3. Durch die Anrufung der Schiedsstelle ist die Verjährung für die Dauer des Verfahrens gehemmt."}, {"h": false, "t": "4. Das Verfahren der Schiedsstelle richtet sich nach deren Geschäfts- und Verfahrensordnung, die den Parteien auf Verlangen von der Schiedsstelle ausgehändigt wird."}, {"h": false, "t": "5. Die Anrufung der Schiedsstelle ist ausgeschlossen, sobald der Rechtsweg beschritten ist."}, {"h": true, "t": "IX. Gerichtsstand"}, {"h": false, "t": "1. Für sämtliche gegenwärtigen und zukünftigen Ansprüche aus der Geschäftsverbindung mit Kaufleuten einschließlich Wechsel- und Scheckforderungen ist ausschließlicher Gerichtsstand der Sitz des Verkäufers."}, {"h": false, "t": "2. Der gleiche Gerichtsstand gilt, wenn der Käufer keinen allgemeinen Gerichtsstand im Inland hat, nach Vertragsschluss seinen Wohnsitz oder gewöhnlichen Aufenthaltsort aus dem Inland verlegt oder sein Wohnsitz oder gewöhnlicher Aufenthaltsort zum Zeitpunkt der Klageerhebung nicht bekannt ist."}];
 const ICONS = ["data:image/png;base64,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","data:image/png;base64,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","data:image/png;base64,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","data:image/png;base64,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"];
@@ -32325,6 +32464,60 @@ for (const [id, p] of Object.entries(FIELDS)) {
 $('k_land').addEventListener('change', () => { autoSprache(); onType(RS.suggestType(inv.kunde.land, inv.kundentyp)); });
 $('sprache').addEventListener('change', () => { inv.spracheManuell = true; });
 $('gs_grund').addEventListener('input', () => { if (inv.storno) { inv.storno.grund = $('gs_grund').value; changed(); } });
+/* ---------- Fotos einlesen (Texterkennung nur auf diesem Gerät) ---------- */
+const OCR_BASE = location.protocol.startsWith('http') ? new URL('ocr/', location.href).href : 'https://mohamedouchen.github.io/rechnungssystem/ocr/';
+let ocrWorker = null, scanZiel = null, scanBtn = null;
+function ladeScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Texterkennung konnte nicht geladen werden (Internet nötig beim ersten Mal).')); document.head.appendChild(s); }); }
+async function getOcr(progress) {
+  if (ocrWorker) return ocrWorker;
+  if (!window.Tesseract) await ladeScript(OCR_BASE + 'tesseract.min.js');
+  ocrWorker = await Tesseract.createWorker('deu', 1, { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, gzip: true,
+    logger: m => { if (progress && m.status === 'recognizing text') progress(Math.round(m.progress * 100)); } });
+  return ocrWorker;
+}
+async function bildVorbereiten(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), up = Math.max(bmp.width, bmp.height) < 1200 ? 1.8 : 1;
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k * up); c.height = Math.round(bmp.height * k * up);
+  const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.35)'; x.drawImage(bmp, 0, 0, c.width, c.height);
+  return c;
+}
+const MRZ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
+async function leseFotos(files, art) {
+  const label = scanBtn.textContent;
+  const prog = p => { scanBtn.textContent = `Lese Foto … ${p} %`; };
+  scanBtn.disabled = true; scanBtn.textContent = 'Lade Texterkennung …';
+  try {
+    const w = await getOcr(prog);
+    let text = '', mrz = '';
+    for (const f of files) {
+      const img = await bildVorbereiten(f);
+      await w.setParameters({ tessedit_char_whitelist: '' });
+      text += '\n' + (await w.recognize(img)).data.text;
+      if (art !== 'fz') { await w.setParameters({ tessedit_char_whitelist: MRZ_CHARS }); mrz += '\n' + (await w.recognize(img)).data.text; await w.setParameters({ tessedit_char_whitelist: '' }); }
+    }
+    return art === 'fz' ? OCRP.parseFahrzeugschein(text) : OCRP.parseAusweis(text, mrz);
+  } finally { scanBtn.disabled = false; scanBtn.textContent = label; }
+}
+function markiere(id) { const e = $(id); e.classList.add('ocr'); const off = () => { e.classList.remove('ocr'); e.removeEventListener('input', off); }; e.addEventListener('input', off); }
+function uebernehmeScan(art, r) {
+  const NAMEN = { name: 'Name', strasse: 'Straße', plzort: 'PLZ/Ort', ausweis: 'Ausweis-Nr.', land: 'Land', marke: 'Marke', modell: 'Modell', fin: 'FIN', ez: 'Erstzulassung', farbe: 'Farbe', kennzeichen: 'Kennzeichen' };
+  const map = art === 'kunde' ? { name: 'k_name', strasse: 'k_strasse', plzort: 'k_plzort', ausweis: 'k_ausweis', land: 'k_land' }
+    : art === 'verkaeufer' ? { name: 'vk_name', strasse: 'vk_strasse', plzort: 'vk_plzort', ausweis: 'vk_ausweis' }
+    : { marke: 'fz_marke', modell: 'fz_modell', fin: 'fz_fin', ez: 'fz_ez', farbe: 'fz_farbe', ...(inv.belegart === 'pkv' ? { kennzeichen: 'pk_kennzeichen' } : {}) };
+  const got = [];
+  for (const [k, id] of Object.entries(map)) if (r[k]) { $(id).value = r[k]; setP(inv, FIELDS[id], r[k]); markiere(id); got.push(NAMEN[k]); }
+  if (art === 'kunde' && r.land) { autoSprache(); onType(RS.suggestType(inv.kunde.land, inv.kundentyp)); } else changed();
+  if (!got.length) { ask('Auf dem Foto wurde nichts erkannt.\n\nTipp: Dokument flach hinlegen, gerade von oben fotografieren, ohne Spiegelung und Schatten. Beim Ausweis die Rückseite mit den Zeilen <<< mit aufnehmen.'); return; }
+  toast(`Übernommen: ${got.join(', ')}. Bitte die gelb markierten Felder kurz prüfen.`, 7000);
+}
+document.querySelectorAll('[data-scan]').forEach(b => b.onclick = () => { scanZiel = b.dataset.scan; scanBtn = b; $('scanFile').value = ''; $('scanFile').click(); });
+$('scanFile').onchange = async () => {
+  const files = [...$('scanFile').files]; if (!files.length) return;
+  try { uebernehmeScan(scanZiel, await leseFotos(files, scanZiel === 'fz' ? 'fz' : 'ausweis')); }
+  catch (e) { console.error(e); ask('Foto konnte nicht gelesen werden:\n' + (e && e.message || e)); }
+};
+
 const FR_LAENDER = ['Belgien', 'Frankreich', 'Luxemburg', 'Marokko', 'Algerien', 'Tunesien', 'Senegal', 'Libanon', 'Kamerun'];
 function autoSprache() {
   if (inv.spracheManuell) return;

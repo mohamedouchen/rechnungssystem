@@ -42,6 +42,8 @@ textarea{resize:vertical;min-height:54px}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .warn{background:var(--warnbg);border:1px solid #f5d39a;color:var(--warn);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
 .warn div+div{margin-top:4px}
+input.ocr,textarea.ocr{background:#fef9c3 !important;border-color:#facc15 !important}
+.scan{float:right;margin-top:-4px}
 .info{color:var(--mut);font-size:12.5px}
 .preview{position:sticky;top:70px}
 .pvwrap{position:relative;height:calc(100vh - 150px)}
@@ -130,7 +132,7 @@ nav button.on .todo{background:#fde047}
   </div>
 
   <div class="card" id="vkCard" style="display:none">
-    <h2>Verkäufer (Privatperson, Eigentümer des Fahrzeugs)</h2>
+    <h2>Verkäufer (Privatperson, Eigentümer des Fahrzeugs) <button class="btn sm scan" data-scan="verkaeufer" title="Foto vom Ausweis oder Pass, Vorder- und Rückseite">📷 Ausweis einlesen</button></h2>
     <div class="row">
       <label class="c6">Name<input id="vk_name" autocomplete="off"></label>
       <label class="c6">Straße, Nr.<input id="vk_strasse" autocomplete="off"></label>
@@ -143,7 +145,7 @@ nav button.on .todo{background:#fde047}
   </div>
 
   <div class="card">
-    <h2>Käufer</h2>
+    <h2>Käufer <button class="btn sm scan" data-scan="kunde" title="Foto vom Ausweis oder Pass, Vorder- und Rückseite">📷 Ausweis einlesen</button></h2>
     <div class="row">
       <label class="c6">Name<input id="k_name" autocomplete="off" list="kunden" placeholder="Tippen für Stammkunden …"></label>
       <label class="c6">Firma (optional)<input id="k_firma" autocomplete="off" list="kunden"></label>
@@ -165,7 +167,7 @@ nav button.on .todo{background:#fde047}
   </div>
 
   <div class="card">
-    <h2>Fahrzeug &amp; Preis</h2>
+    <h2>Fahrzeug &amp; Preis <button class="btn sm scan" data-scan="fz" title="Foto vom Fahrzeugschein (Zulassungsbescheinigung Teil I)">📷 Fahrzeugschein einlesen</button></h2>
     <div class="row">
       <label class="c4">Marke<input id="fz_marke"></label>
       <label class="c4">Modell<input id="fz_modell"></label>
@@ -322,6 +324,8 @@ nav button.on .todo{background:#fde047}
 <script>/*VFS*/</script>
 <script>/*DOCX*/</script>
 <script>/*CORE*/</script>
+<script>/*OCRP*/</script>
+<input type="file" id="scanFile" accept="image/*" multiple hidden>
 <script>
 const AGB = /*AGB*/;
 const ICONS = /*ICONS*/;
@@ -1050,6 +1054,60 @@ for (const [id, p] of Object.entries(FIELDS)) {
 $('k_land').addEventListener('change', () => { autoSprache(); onType(RS.suggestType(inv.kunde.land, inv.kundentyp)); });
 $('sprache').addEventListener('change', () => { inv.spracheManuell = true; });
 $('gs_grund').addEventListener('input', () => { if (inv.storno) { inv.storno.grund = $('gs_grund').value; changed(); } });
+/* ---------- Fotos einlesen (Texterkennung nur auf diesem Gerät) ---------- */
+const OCR_BASE = location.protocol.startsWith('http') ? new URL('ocr/', location.href).href : 'https://mohamedouchen.github.io/rechnungssystem/ocr/';
+let ocrWorker = null, scanZiel = null, scanBtn = null;
+function ladeScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Texterkennung konnte nicht geladen werden (Internet nötig beim ersten Mal).')); document.head.appendChild(s); }); }
+async function getOcr(progress) {
+  if (ocrWorker) return ocrWorker;
+  if (!window.Tesseract) await ladeScript(OCR_BASE + 'tesseract.min.js');
+  ocrWorker = await Tesseract.createWorker('deu', 1, { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, gzip: true,
+    logger: m => { if (progress && m.status === 'recognizing text') progress(Math.round(m.progress * 100)); } });
+  return ocrWorker;
+}
+async function bildVorbereiten(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), up = Math.max(bmp.width, bmp.height) < 1200 ? 1.8 : 1;
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k * up); c.height = Math.round(bmp.height * k * up);
+  const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.35)'; x.drawImage(bmp, 0, 0, c.width, c.height);
+  return c;
+}
+const MRZ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
+async function leseFotos(files, art) {
+  const label = scanBtn.textContent;
+  const prog = p => { scanBtn.textContent = `Lese Foto … ${p} %`; };
+  scanBtn.disabled = true; scanBtn.textContent = 'Lade Texterkennung …';
+  try {
+    const w = await getOcr(prog);
+    let text = '', mrz = '';
+    for (const f of files) {
+      const img = await bildVorbereiten(f);
+      await w.setParameters({ tessedit_char_whitelist: '' });
+      text += '\n' + (await w.recognize(img)).data.text;
+      if (art !== 'fz') { await w.setParameters({ tessedit_char_whitelist: MRZ_CHARS }); mrz += '\n' + (await w.recognize(img)).data.text; await w.setParameters({ tessedit_char_whitelist: '' }); }
+    }
+    return art === 'fz' ? OCRP.parseFahrzeugschein(text) : OCRP.parseAusweis(text, mrz);
+  } finally { scanBtn.disabled = false; scanBtn.textContent = label; }
+}
+function markiere(id) { const e = $(id); e.classList.add('ocr'); const off = () => { e.classList.remove('ocr'); e.removeEventListener('input', off); }; e.addEventListener('input', off); }
+function uebernehmeScan(art, r) {
+  const NAMEN = { name: 'Name', strasse: 'Straße', plzort: 'PLZ/Ort', ausweis: 'Ausweis-Nr.', land: 'Land', marke: 'Marke', modell: 'Modell', fin: 'FIN', ez: 'Erstzulassung', farbe: 'Farbe', kennzeichen: 'Kennzeichen' };
+  const map = art === 'kunde' ? { name: 'k_name', strasse: 'k_strasse', plzort: 'k_plzort', ausweis: 'k_ausweis', land: 'k_land' }
+    : art === 'verkaeufer' ? { name: 'vk_name', strasse: 'vk_strasse', plzort: 'vk_plzort', ausweis: 'vk_ausweis' }
+    : { marke: 'fz_marke', modell: 'fz_modell', fin: 'fz_fin', ez: 'fz_ez', farbe: 'fz_farbe', ...(inv.belegart === 'pkv' ? { kennzeichen: 'pk_kennzeichen' } : {}) };
+  const got = [];
+  for (const [k, id] of Object.entries(map)) if (r[k]) { $(id).value = r[k]; setP(inv, FIELDS[id], r[k]); markiere(id); got.push(NAMEN[k]); }
+  if (art === 'kunde' && r.land) { autoSprache(); onType(RS.suggestType(inv.kunde.land, inv.kundentyp)); } else changed();
+  if (!got.length) { ask('Auf dem Foto wurde nichts erkannt.\n\nTipp: Dokument flach hinlegen, gerade von oben fotografieren, ohne Spiegelung und Schatten. Beim Ausweis die Rückseite mit den Zeilen <<< mit aufnehmen.'); return; }
+  toast(`Übernommen: ${got.join(', ')}. Bitte die gelb markierten Felder kurz prüfen.`, 7000);
+}
+document.querySelectorAll('[data-scan]').forEach(b => b.onclick = () => { scanZiel = b.dataset.scan; scanBtn = b; $('scanFile').value = ''; $('scanFile').click(); });
+$('scanFile').onchange = async () => {
+  const files = [...$('scanFile').files]; if (!files.length) return;
+  try { uebernehmeScan(scanZiel, await leseFotos(files, scanZiel === 'fz' ? 'fz' : 'ausweis')); }
+  catch (e) { console.error(e); ask('Foto konnte nicht gelesen werden:\n' + (e && e.message || e)); }
+};
+
 const FR_LAENDER = ['Belgien', 'Frankreich', 'Luxemburg', 'Marokko', 'Algerien', 'Tunesien', 'Senegal', 'Libanon', 'Kamerun'];
 function autoSprache() {
   if (inv.spracheManuell) return;
