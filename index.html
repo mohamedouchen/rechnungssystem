@@ -236,7 +236,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
     <h2>Speicherordner</h2>
     <p class="info">Wähle auf jedem PC einmal denselben Ordner, am besten in OneDrive, Google Drive oder Dropbox (z. B. „Rechnungen“). Jede Rechnung landet dann als Word in <b>Word\Jahr</b> und als PDF in <b>PDF\Jahr</b>. Archiv, Kautionen, Einstellungen und Nummernzähler liegen in <b>Daten</b> und sind auf allen PCs gleich. Funktioniert in Chrome und Edge.</p>
     <div class="bar"><button class="btn pri" id="pickFolder">Hauptordner wählen</button><span class="folder" id="folderInfo2"></span></div>
-    <p class="info" style="margin-top:14px">Optional: eigene Ordner für Word- und PDF-Rechnungen. Wenn gesetzt, landen die Rechnungen dort (mit Unterordner je Jahr). Archiv, Nachweise und Steuerberater-Listen bleiben im Hauptordner.</p>
+    <p class="info" style="margin-top:14px">Optional: eigene Ordner für Word- und PDF-Rechnungen. Wenn gesetzt, landen die Rechnungen direkt in diesen Ordnern, ohne Unterordner, also gleich neben deinen bisherigen Rechnungen. Archiv, Nachweise und Steuerberater-Listen bleiben im Hauptordner.</p>
     <div class="bar" style="margin-bottom:6px"><button class="btn" data-pick="Word">Ordner für Word-Rechnungen</button><span class="folder" id="info_Word"></span></div>
     <div class="bar"><button class="btn" data-pick="PDF">Ordner für PDF-Rechnungen</button><span class="folder" id="info_PDF"></span></div>
   </div>
@@ -31729,7 +31729,7 @@ async function saveFiles(files, year) {
     const orte = [], rest = [];
     for (const [sub, name, blob] of files) {
       const y = year ? [year] : [];
-      if (ziel[sub]) { await writeIn(ziel[sub], y, name, blob); orte.push(`${ziel[sub].name}${year ? '\\' + year : ''}`); }
+      if (ziel[sub]) { await writeIn(ziel[sub], [], name, blob); orte.push(ziel[sub].name); }
       else if (mainOk) { await writeFile([sub, ...y], name, blob); orte.push(`${dirHandle.name}\\${sub}${year ? '\\' + year : ''}`); }
       else rest.push([sub, name, blob]);
     }
@@ -31850,7 +31850,7 @@ async function loeschen(a) {
     for (const sub of [['Word', year], ['PDF', year], ['Nachweise', year]]) await raeume(dirHandle, sub);
     try { const { r } = await dataDirs(); await r.removeEntry(a.id + '.json'); } catch { /* schon weg */ }
   }
-  for (const k of ['Word', 'PDF']) if (extraDirs[k]) { try { if (await permOk(extraDirs[k])) await raeume(extraDirs[k], [year]); } catch { /* */ } }
+  for (const k of ['Word', 'PDF']) if (extraDirs[k]) { try { if (await permOk(extraDirs[k])) await raeume(extraDirs[k], []); } catch { /* */ } }
   for (const n of a.nachweise || []) if (n.ort === 'browser') await DB.set(n.key, null);
   ARCHIV = ARCHIV.filter(x => x.id !== a.id);
   for (const o of ARCHIV) if (o.storniertDurch === nr) { delete o.storniertDurch; if (o.kaution && o.kaution.status === 'storniert') o.kaution.status = 'offen'; await storeInv(o); }
