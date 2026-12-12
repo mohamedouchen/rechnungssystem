@@ -312,7 +312,7 @@ function calcVermittlung(inv, S) {
     ['Fahrgestellnr.:', inv.fz.fin], ['Erstzulassung:', inv.fz.ez], ['Farbe:', inv.fz.farbe], ['Verkäufer:', vkName]].filter(r => r[1]);
   const kp = sg * cents(inv.fz.preis);
   const pos = [{ rows: fzRows, betrag: kp, netto: kp }];
-  const dienst = [{ rows: [[G.L('Vermittlungsprovision'), '']], betrag: sg * cents(inv.provision), single: true }];
+  const dienst = cents(inv.provision) ? [{ rows: [[G.L('Vermittlungsprovision'), '']], betrag: sg * cents(inv.provision), single: true }] : [];
   (inv.extras || []).forEach(e => { if (e.bez || e.betrag) dienst.push({ rows: [[e.bez || '', '']], betrag: sg * cents(e.betrag), single: true }); });
   const dsum = dienst.reduce((a, p) => a + p.betrag, 0);
   let pn = dsum, pu = 0;
@@ -323,9 +323,11 @@ function calcVermittlung(inv, S) {
   pos.push(...dienst);
   const anz = art ? 0 : cents(inv.anzahlung);
   const gesamt = kp + pn + pu;
-  const totals = [[G.L('Kaufpreis Fahrzeug (für den Verkäufer)'), eur(kp)], [G.L('Vermittlungsprovision netto'), eur(pn)],
+  const hasProv = dienst.length > 0;
+  const totals = hasProv ? [[G.L('Kaufpreis Fahrzeug (für den Verkäufer)'), eur(kp)], [G.L('Vermittlungsprovision netto'), eur(pn)],
     provMode === 'ust' ? [G.L('zzgl. 19 % USt auf Provision'), eur(pu)] : provMode === 'rc' ? [G.L('USt 0 % (Reverse Charge)'), eur(0)] : [G.L('USt 0 % (nicht steuerbar)'), eur(0)],
-    [G.L('Gesamtbetrag'), eur(gesamt), true]];
+    [G.L('Gesamtbetrag'), eur(gesamt), true]]
+    : [[G.L('Gesamtbetrag'), eur(kp), true]];
   if (anz) totals.push([G.L('abzgl. Anzahlung'), '− ' + eur(anz)], [G.L('Restbetrag'), eur(gesamt - anz), true]);
 
   const items = [], ov = inv.texte || {};
@@ -335,12 +337,13 @@ function calcVermittlung(inv, S) {
   if (art) add('storno', `Stornorechnung zu Vermittlungsrechnung Nr. ${inv.storno.zuNr} vom ${dateShort(inv.storno.zuDatum)}. Die ursprüngliche Rechnung wird hiermit vollständig storniert.`,
     { fr: `Facture d’annulation de la facture de courtage n° ${inv.storno.zuNr} du ${dateShort(inv.storno.zuDatum)}. La facture initiale est annulée intégralement.`, en: `Cancellation invoice for brokerage invoice no. ${inv.storno.zuNr} dated ${dateShort(inv.storno.zuDatum)}. The original invoice is hereby cancelled in full.` });
   if (art) add('intro', 'hiermit stornieren wir folgende Vermittlungsrechnung:', { fr: 'nous annulons par la présente la facture de courtage suivante :', en: 'we hereby cancel the following brokerage invoice:' });
-  else add('intro', 'für die Vermittlung des folgenden Fahrzeugs stellen wir Ihnen in Rechnung:', { fr: 'pour l’intermédiation du véhicule suivant, nous vous facturons :', en: 'for brokering the following vehicle we invoice you as follows:' });
+  else if (hasProv) add('intro', 'für die Vermittlung des folgenden Fahrzeugs stellen wir Ihnen in Rechnung:', { fr: 'pour l’intermédiation du véhicule suivant, nous vous facturons :', en: 'for brokering the following vehicle we invoice you as follows:' });
+  else add('intro', `im Namen und für Rechnung des Eigentümers ${vkName} stellen wir Ihnen folgendes Fahrzeug in Rechnung:`, { fr: `au nom et pour le compte du propriétaire ${vkName}, nous vous facturons le véhicule suivant :`, en: `in the name and on behalf of the owner ${vkName}, we invoice you for the following vehicle:` });
   add('vermittler', `Verkauf im Namen und für Rechnung von ${vkName}${vkAdr ? ', ' + vkAdr : ''} (Privatperson). Das ${F.name} handelt ausschließlich als Vermittler und wird nicht Vertragspartner des Kaufvertrags über das Fahrzeug. Der Kaufpreis wird treuhänderisch vereinnahmt und an den Verkäufer weitergeleitet.`,
     { fr: `Vente au nom et pour le compte de ${vkName} (particulier). ${F.name} agit uniquement en qualité d’intermédiaire et n’est pas partie au contrat de vente du véhicule. Le prix est encaissé à titre fiduciaire et reversé au vendeur.`,
       en: `Sale in the name and on behalf of ${vkName} (private individual). ${F.name} acts solely as an intermediary and is not a party to the purchase contract for the vehicle. The purchase price is collected in trust and passed on to the seller.` });
   add('steuer', 'Der Verkäufer ist Privatperson. Der Kaufpreis für das Fahrzeug unterliegt nicht der Umsatzsteuer.', { fr: 'Le vendeur est un particulier. Le prix du véhicule n’est pas soumis à la TVA.', en: 'The seller is a private individual. The vehicle price is not subject to VAT.' });
-  if (provMode === 'rc') add('steuerProv', `Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) für die Vermittlungsprovision, § 3a Abs. 2 UStG, Art. 196 MwStSystRL. USt-IdNr. Leistender: ${F.ustid} · USt-IdNr. Leistungsempfänger: ${inv.kunde.ustid || '—'}`,
+  if (!hasProv) { /* keine Provision auf dieser Rechnung */ } else if (provMode === 'rc') add('steuerProv', `Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge) für die Vermittlungsprovision, § 3a Abs. 2 UStG, Art. 196 MwStSystRL. USt-IdNr. Leistender: ${F.ustid} · USt-IdNr. Leistungsempfänger: ${inv.kunde.ustid || '—'}`,
     { fr: `Autoliquidation par le preneur pour la commission de courtage (art. 196 directive 2006/112/CE). N° TVA prestataire : ${F.ustid} · N° TVA preneur : ${inv.kunde.ustid || '—'}`, en: `Reverse charge for the brokerage commission (Art. 196 Directive 2006/112/EC). VAT ID supplier: ${F.ustid} · VAT ID recipient: ${inv.kunde.ustid || '—'}` });
   else if (provMode === 'nst') add('steuerProv', 'Die Vermittlungsprovision ist in Deutschland nicht steuerbar (Leistungsort beim Leistungsempfänger, § 3a Abs. 2 UStG).', { fr: 'La commission de courtage n’est pas imposable en Allemagne (lieu de la prestation chez le preneur).', en: 'The brokerage commission is not taxable in Germany (place of supply at the recipient’s seat).' });
   if (T.region === 'drittland') add('pflicht', `Ausfuhr nach ${land}, Zoll, Einfuhrabgaben, Steuern und Zulassung im Bestimmungsland übernimmt der Käufer.`, { fr: `L’exportation vers ${lx}, les droits de douane, taxes et l’immatriculation dans le pays de destination sont à la charge de l’acheteur.`, en: `Export to ${lx}, customs duties, import taxes and registration in the country of destination are the buyer’s responsibility.` });
@@ -360,12 +363,11 @@ function calcVermittlung(inv, S) {
   if (art) { /* Storno: keine Pflichtfeld-Warnungen */ } else if (!vk.name) warn.push('Name des Verkäufers (Eigentümer) fehlt.');
   if (!inv.fz.fin) warn.push('Fahrgestellnummer fehlt.');
   if (!kp) warn.push('Kaufpreis des Fahrzeugs fehlt.');
-  if (!cents(inv.provision)) warn.push('Vermittlungsprovision fehlt.');
-  if (provMode === 'rc' && !inv.kunde.ustid) warn.push('Reverse Charge: USt-IdNr. des Käufers fehlt.');
+  if (hasProv && provMode === 'rc' && !inv.kunde.ustid) warn.push('Reverse Charge: USt-IdNr. des Käufers fehlt.');
   if (T.region !== regionOf(land)) warn.push(`Verkaufsart „${T.kurz}“ passt nicht zum Land „${land}“.`);
   return { inv, T, F, G, land, art, title: art ? 'STORNORECHNUNG' : 'VERMITTLUNGSRECHNUNG', nrLabel: art ? 'Storno Nr.:' : 'Rechnung Nr.:', pos, sum: gesamt, netto: pn, ust: pu, brutto: pn + pu, fremdgeld: kp, gesamt, rate: provMode === 'ust' ? 19 : 0,
-    showNetto: provMode === 'ust', totals, texte, gesondert: false, anrede: get('anrede'), intro: get('intro'), zahlung: get('zahlung'), gruss: get('gruss'),
-    kautionAn: false, kautionBetrag: 0, kautionNr: inv.nr + '-K', warn, items, frist: null, provMode };
+    showNetto: hasProv && provMode === 'ust', totals, texte, gesondert: false, anrede: get('anrede'), intro: get('intro'), zahlung: get('zahlung'), gruss: get('gruss'),
+    kautionAn: false, kautionBetrag: 0, kautionNr: inv.nr + '-K', warn, items, frist: null, provMode: hasProv ? provMode : 'none' };
 }
 
 /* ---------- Privatkaufvertrag (Privat an Privat) ---------- */
@@ -839,8 +841,8 @@ function steuerberaterCSV(list, S, von, bis) {
     const m = calc(a, S);
     sN += m.netto; sU += m.ust; sB += m.brutto;
     if (m.T.mode === 'igl' && a.belegart !== 'vermittlung' && a.kunde.ustid) { const k = a.kunde.ustid.replace(/\s/g, '').toUpperCase(); zm[k] = zm[k] || { land: a.kunde.land, sum: 0 }; zm[k].sum += m.netto; }
-    out.push([a.nr, dateShort(a.datum), a.belegart === 'vermittlung' ? (m.art ? 'Storno Vermittlung' : 'Vermittlung (Provision)') : m.art === 'storno' ? 'Storno' : m.art === 'gutschrift' ? 'Gutschrift' : 'Rechnung', a.storno ? a.storno.zuNr : '', a.kunde.name, a.kunde.firma, a.kunde.land, a.kunde.ustid,
-      TYPES[a.typ].kurz, a.belegart === 'vermittlung' ? ({ ust: 'Provision 19 %', rc: 'Provision Reverse Charge § 3a Abs. 2', nst: 'Provision nicht steuerbar § 3a Abs. 2' })[m.provMode] : STEUERART[m.T.mode], num(m.netto), num(m.ust), num(m.brutto), m.kautionAn ? num(m.kautionBetrag) : '', m.kautionAn ? (a.kaution.status || 'offen') : '', ({ ueberweisung: 'Überweisung', bar: 'Bar', karte: 'Karte', bezahlt: 'bezahlt' })[a.zahlart || 'ueberweisung'] || '', m.fremdgeld ? num(m.fremdgeld) : '',
+    out.push([a.nr, dateShort(a.datum), a.belegart === 'vermittlung' ? (m.art ? 'Storno Vermittlung' : 'Vermittlung') : m.art === 'storno' ? 'Storno' : m.art === 'gutschrift' ? 'Gutschrift' : 'Rechnung', a.storno ? a.storno.zuNr : '', a.kunde.name, a.kunde.firma, a.kunde.land, a.kunde.ustid,
+      TYPES[a.typ].kurz, a.belegart === 'vermittlung' ? ({ ust: 'Provision 19 %', rc: 'Provision Reverse Charge § 3a Abs. 2', nst: 'Provision nicht steuerbar § 3a Abs. 2', none: 'Fremdgeld, keine USt (Privatverkauf)' })[m.provMode] : STEUERART[m.T.mode], num(m.netto), num(m.ust), num(m.brutto), m.kautionAn ? num(m.kautionBetrag) : '', m.kautionAn ? (a.kaution.status || 'offen') : '', ({ ueberweisung: 'Überweisung', bar: 'Bar', karte: 'Karte', bezahlt: 'bezahlt' })[a.zahlart || 'ueberweisung'] || '', m.fremdgeld ? num(m.fremdgeld) : '',
       a.fz.marke, a.fz.modell, a.fz.fin, a.storniertDurch || ''].map(q).join(';'));
   }
   out.push(['', '', '', '', '', '', '', '', '', 'Summe', num(sN), num(sU), num(sB)].join(';'));

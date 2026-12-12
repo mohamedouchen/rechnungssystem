@@ -186,7 +186,7 @@ nav button.on .todo{background:#fde047}
       </div>
     </div>
     <div class="row" id="provBox" style="display:none">
-      <label class="c5">Vermittlungsprovision (€)<input id="provision" inputmode="decimal" placeholder="800,00"></label>
+      <label class="c5">Provision vom Käufer (€), meist leer lassen<input id="provision" inputmode="decimal" placeholder="leer = keine Provision auf der Rechnung"></label>
       <div class="c7 info" style="align-self:flex-end" id="provInfo"></div>
     </div>
     <div class="row" id="pkvBox" style="display:none">
@@ -437,12 +437,12 @@ function renderToggles() {
   $('lieferLab').textContent = P ? 'Übergabe am' : 'Lieferdatum';
   $('preisLab').textContent = V ? 'Kaufpreis Fahrzeug für den Verkäufer (€)' : P ? 'Kaufpreis (€)' : 'Verkaufspreis Fahrzeug (€)';
   $('addExtra').textContent = V ? '+ weitere Leistung (z. B. Überführung, Ausfuhrkennzeichen), wird wie die Provision versteuert' : '+ weitere Position (z. B. Ausfuhrkennzeichen, Überführung)';
-  $('belegInfo').textContent = V ? 'Du verkaufst im Namen eines privaten Verkäufers. Der Kaufpreis ist ohne MwSt (Fremdgeld), versteuert wird nur deine Provision.'
+  $('belegInfo').textContent = V ? 'Rechnung an den Käufer im Namen des privaten Eigentümers. Nur der Kaufpreis, ohne MwSt. Deine Provision rechnest du getrennt mit dem Eigentümer ab.'
     : P ? 'Kaufvertrag zwischen zwei Privatpersonen, ohne Firmenkopf. Wird nicht in Umsatz oder Steuerberater-Liste gezählt.' : '';
   const provUst = V && RS.calc(inv, S).provMode === 'ust';
   $('preismodusBox').style.visibility = (V ? provUst : !P && T.mode === 'regel') ? 'visible' : 'hidden';
   document.querySelectorAll('#preismodus button').forEach(x => { x.textContent = x.dataset.p === 'brutto' ? (V ? 'Provision ist Brutto (inkl. MwSt)' : 'Preis ist Brutto (inkl. MwSt)') : (V ? 'Provision ist Netto' : 'Preis ist Netto'); });
-  if (V) { const pm = RS.calc(inv, S).provMode; $('provInfo').textContent = pm === 'rc' ? 'Provision ohne MwSt (Reverse Charge, Händler in der EU).' : pm === 'nst' ? 'Provision ohne MwSt (Firma im Drittland, nicht steuerbar).' : 'Auf die Provision kommen 19 % MwSt.'; }
+  if (V) { const pm = RS.calc(inv, S).provMode; $('provInfo').textContent = pm === 'none' ? 'Keine Provision auf dieser Rechnung, nur Kaufpreis ohne MwSt.' : pm === 'rc' ? 'Provision ohne MwSt (Reverse Charge, Händler in der EU).' : pm === 'nst' ? 'Provision ohne MwSt (Firma im Drittland, nicht steuerbar).' : 'Auf die Provision kommen 19 % MwSt.'; }
   $('kautionCard').style.display = !V && !P && (T.mode === 'igl' || T.mode === 'ausfuhr') ? '' : 'none';
 }
 function onBeleg(b) {
@@ -943,8 +943,8 @@ function renderArchiv() {
   $('liste').innerHTML = rows.map(a => `<tr>
     <td><b>${esc(a.nr)}</b>${cnt[a.nr] > 1 ? ' <span class="pill p-late">doppelt!</span>' : ''}<div style="margin-top:4px">${todoPill(a)}</div></td><td>${RS.dateShort(a.datum)}</td><td>${esc(a.kunde.firma || a.kunde.name)}</td>
     <td>${esc(a.fz.marke)} ${esc(a.fz.modell)}<br><span class="info">${esc(a.fz.fin)}</span></td><td>${esc(a.kunde.land)}</td>
-    <td>${a.belegart === 'pkv' ? '<b>Privatkaufvertrag</b>' : (a.belegart === 'vermittlung' ? '<b>Vermittlung</b><br>' : '') + esc(RS.TYPES[a.typ].kurz)}${a.storno ? `<div class="belegart">${a.storno.art === 'storno' ? 'Storno' : 'Gutschrift'} zu ${esc(a.storno.zuNr)}</div>` : ''}${a.storniertDurch ? `<div><span class="pill p-keep">storniert durch ${esc(a.storniertDurch)}</span></div>` : ''}</td>
-    <td style="text-align:right">${RS.eur(a.summe || 0)}${a.belegart === 'vermittlung' ? `<div class="info">Provision<br>Kaufpreis ${RS.eur(RS.cents(a.fz.preis))}</div>` : ''}</td><td>${kautionPill(a)}${(a.nachweise || []).length ? `<div class="nwlist">${a.nachweise.map((n, i) => `<a href="#" data-a="nw" data-i="${i}" data-id="${a.id}">📎 Nachweis ${i + 1} (${RS.dateShort(n.am)})</a>`).join('')}</div>` : ''}</td>
+    <td>${a.belegart === 'pkv' ? '<b>Privatkaufvertrag</b>' : (a.belegart === 'vermittlung' ? '<b>Vermittlung</b>' + (a.summe ? '<br>' + esc(RS.TYPES[a.typ].kurz) : '') : esc(RS.TYPES[a.typ].kurz))}${a.storno ? `<div class="belegart">${a.storno.art === 'storno' ? 'Storno' : 'Gutschrift'} zu ${esc(a.storno.zuNr)}</div>` : ''}${a.storniertDurch ? `<div><span class="pill p-keep">storniert durch ${esc(a.storniertDurch)}</span></div>` : ''}</td>
+    <td style="text-align:right">${a.belegart === 'vermittlung' ? `${RS.eur(RS.cents(a.fz.preis))}<div class="info">Kaufpreis (Fremdgeld)${a.summe ? '<br>+ Provision ' + RS.eur(a.summe) : ''}</div>` : RS.eur(a.summe || 0)}</td><td>${kautionPill(a)}${(a.nachweise || []).length ? `<div class="nwlist">${a.nachweise.map((n, i) => `<a href="#" data-a="nw" data-i="${i}" data-id="${a.id}">📎 Nachweis ${i + 1} (${RS.dateShort(n.am)})</a>`).join('')}</div>` : ''}</td>
     <td>
       <button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>
       <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit gleichem Käufer">Kopie</button>
