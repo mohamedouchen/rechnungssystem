@@ -30828,7 +30828,7 @@ function mkLang(lang) {
   const x = de => (on && LBL[de]) ? LBL[de][LI[lang]] : null;
   return {
     lang, on,
-    L: de => { const t = x(de); return t ? `${de} / ${t}` : de; },      // "Netto / Montant HT"
+    L: de => { const t = x(de); return t ? `${de.replace(/:$/, '')} / ${t}` : de; },      // "Netto / Montant HT"
     L2: de => { const t = x(de); return t ? `${de}\n${t}` : de; },     // zweizeilig für schmale Spalten
     X: o => on ? o[lang] : null,                                       // Übersetzung eines Satzes
     land: l => (on && LAND_X[l]) ? LAND_X[l][LI[lang]] : l
