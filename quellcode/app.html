@@ -184,7 +184,7 @@ nav button.on .todo{background:#fde047}
   <div class="card">
     <h2>Zahlung &amp; Hinweise</h2>
     <div class="row">
-      <label class="c6">Zahlung<select id="zahlart"><option value="ueberweisung">Überweisung, sofort fällig</option><option value="bar">Bar erhalten</option><option value="bezahlt">Bereits vollständig bezahlt</option></select></label>
+      <label class="c6">Zahlung<select id="zahlart"><option value="ueberweisung">Überweisung, sofort fällig</option><option value="bar">Bar erhalten</option><option value="karte">Mit Karte bezahlt (EC / Kreditkarte)</option><option value="bezahlt">Bereits vollständig bezahlt</option></select></label>
       <label class="c6">Anzahlung erhalten (€)<input id="anzahlung" inputmode="decimal"></label>
     </div>
     <label class="chk"><input type="checkbox" id="hinweisUnfall"> Hinweis „Unfallschäden und Nachlackierungen möglich, wie besichtigt“</label>
@@ -763,9 +763,10 @@ async function loeschen(a) {
 
 /* ---------- Offene Aufgaben pro Beleg ---------- */
 function aufgabenDef(a) {
-  if (a.storno) return [{ k: 'druck', t: 'Beleg gedruckt' }, { k: 'akte', t: 'In die Fahrzeugakte eingelegt' }];
+  const ablage = a.zahlart === 'bar' ? 'In die Ablage „Bar“ für den Steuerberater eingelegt' : a.zahlart === 'karte' ? 'In die Ablage „Karte“ für den Steuerberater eingelegt' : 'In die Ablage für den Steuerberater eingelegt';
+  if (a.storno) return [{ k: 'druck', t: 'Beleg gedruckt' }, { k: 'akte', t: ablage }];
   const mode = RS.TYPES[a.typ].mode;
-  const L = [{ k: 'druck', t: 'Rechnung gedruckt' }, { k: 'akte', t: 'In die Fahrzeugakte eingelegt' }];
+  const L = [{ k: 'druck', t: 'Rechnung gedruckt' }, { k: 'akte', t: ablage }];
   if (mode === 'igl') L.push(
     { k: 'bzst', t: 'USt-IdNr. beim BZSt geprüft', h: 'Qualifizierte Bestätigungsabfrage ausdrucken und ablegen' },
     { k: 'ausweis', t: 'Ausweis kopiert', h: 'Vom Käufer bzw. Abholer, bei Abholer auch Vollmacht' },

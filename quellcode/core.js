@@ -245,10 +245,12 @@ function calc(inv, S) {
   else add('zahlung', {
     ueberweisung: 'Zahlungsbedingungen: Zahlung sofort nach Rechnungseingang ohne Abzüge auf das unten genannte Konto.',
     bar: 'Der Rechnungsbetrag wurde in bar erhalten.',
+    karte: 'Der Rechnungsbetrag wurde per Karte (EC- bzw. Kreditkarte) bezahlt.',
     bezahlt: 'Der Rechnungsbetrag wurde vollständig bezahlt.'
   }[inv.zahlart || 'ueberweisung'], {
     ueberweisung: { fr: 'Conditions de paiement : paiement immédiat à réception de la facture, sans déduction, sur le compte indiqué ci-dessous.', en: 'Payment terms: payable immediately upon receipt of invoice without deduction to the account below.' },
     bar: { fr: 'Le montant de la facture a été reçu en espèces.', en: 'The invoice amount has been received in cash.' },
+    karte: { fr: 'Le montant de la facture a été réglé par carte bancaire.', en: 'The invoice amount has been paid by card.' },
     bezahlt: { fr: 'Le montant de la facture a été intégralement payé.', en: 'The invoice amount has been paid in full.' }
   }[inv.zahlart || 'ueberweisung']);
   add('gruss', 'Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen', { fr: 'Nous restons à votre disposition pour toute question.\nVeuillez agréer nos salutations distinguées.', en: 'Please do not hesitate to contact us if you have any questions.\nKind regards' });
@@ -671,7 +673,7 @@ function steuerberaterCSV(list, S, von, bis) {
   const q = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const rows = list.filter(a => a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
   const out = [];
-  out.push(['Rechnungs-Nr.', 'Datum', 'Belegart', 'Bezug', 'Käufer', 'Firma', 'Land', 'USt-IdNr. Käufer', 'Verkaufsart', 'Steuerart', 'Netto', 'USt', 'Brutto', 'Kaution', 'Kaution Status', 'Marke', 'Modell', 'FIN', 'storniert durch'].join(';'));
+  out.push(['Rechnungs-Nr.', 'Datum', 'Belegart', 'Bezug', 'Käufer', 'Firma', 'Land', 'USt-IdNr. Käufer', 'Verkaufsart', 'Steuerart', 'Netto', 'USt', 'Brutto', 'Kaution', 'Kaution Status', 'Zahlart', 'Marke', 'Modell', 'FIN', 'storniert durch'].join(';'));
   const zm = {};
   let sN = 0, sU = 0, sB = 0;
   for (const a of rows) {
@@ -679,7 +681,7 @@ function steuerberaterCSV(list, S, von, bis) {
     sN += m.netto; sU += m.ust; sB += m.brutto;
     if (m.T.mode === 'igl' && a.kunde.ustid) { const k = a.kunde.ustid.replace(/\s/g, '').toUpperCase(); zm[k] = zm[k] || { land: a.kunde.land, sum: 0 }; zm[k].sum += m.netto; }
     out.push([a.nr, dateShort(a.datum), m.art === 'storno' ? 'Storno' : m.art === 'gutschrift' ? 'Gutschrift' : 'Rechnung', a.storno ? a.storno.zuNr : '', a.kunde.name, a.kunde.firma, a.kunde.land, a.kunde.ustid,
-      TYPES[a.typ].kurz, STEUERART[m.T.mode], num(m.netto), num(m.ust), num(m.brutto), m.kautionAn ? num(m.kautionBetrag) : '', m.kautionAn ? (a.kaution.status || 'offen') : '',
+      TYPES[a.typ].kurz, STEUERART[m.T.mode], num(m.netto), num(m.ust), num(m.brutto), m.kautionAn ? num(m.kautionBetrag) : '', m.kautionAn ? (a.kaution.status || 'offen') : '', ({ ueberweisung: 'Überweisung', bar: 'Bar', karte: 'Karte', bezahlt: 'bezahlt' })[a.zahlart || 'ueberweisung'] || '',
       a.fz.marke, a.fz.modell, a.fz.fin, a.storniertDurch || ''].map(q).join(';'));
   }
   out.push(['', '', '', '', '', '', '', '', '', 'Summe', num(sN), num(sU), num(sB)].join(';'));
