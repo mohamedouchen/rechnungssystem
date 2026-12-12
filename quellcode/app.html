@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rechnungssystem – Automobilzentrum Rhein-Main</title>
+<link rel="manifest" href="icons/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#1F7BC0">
 <style>
 :root{--blue:#1F7BC0;--blue2:#5B8FD6;--bg:#f3f5f8;--card:#fff;--line:#dde3ea;--txt:#1d2733;--mut:#6b7785;--warn:#b45309;--warnbg:#fff7e6;--ok:#15803d}
 *{box-sizing:border-box}
@@ -302,7 +306,8 @@ nav button.on .todo{background:#fde047}
   <div class="card">
     <h2>Datensicherung</h2>
     <p class="info">Mit verbundenem Ordner liegt alles schon in der Cloud. Zusätzlich kannst du hier eine Gesamtsicherung als eine Datei herunterladen.</p>
-    <div class="bar"><button class="btn" id="backup">Sicherung herunterladen</button><label class="btn" style="display:inline-block">Sicherung einlesen<input type="file" id="restore" accept=".json" hidden></label></div>
+    <div class="info" style="margin-bottom:6px">Automatisch: einmal pro Woche eine Sicherung im Hauptordner unter Daten\Sicherungen (die letzten 12 werden behalten).</div>
+    <div class="bar"><button class="btn" id="sichernJetzt">Jetzt sichern</button><button class="btn" id="backup">Sicherung herunterladen</button><label class="btn" style="display:inline-block">Sicherung einlesen<input type="file" id="restore" accept=".json" hidden></label></div>
   </div>
 </div>
 <div>
@@ -576,7 +581,7 @@ function setFolderInfo() {
   else if (isMobile) t = 'Handy/Tablet: Nach dem Speichern kannst du Word und PDF teilen oder herunterladen. Ordner-Speicherung und gemeinsames Archiv gehen nur am PC.';
   else if (!fsSupported) t = 'Dieser Browser kann nicht in Ordner speichern: Dateien werden heruntergeladen und das Archiv bleibt nur auf diesem PC. Bitte Chrome oder Edge nutzen.';
   else if (!dirHandle) t = 'Noch kein Rechnungsordner gewählt (Einstellungen). Bis dahin wird heruntergeladen und das Archiv bleibt nur auf diesem PC.';
-  else if (shared) t = `Verbunden mit <b>${esc(dirHandle.name)}</b>. Rechnungen und Archiv werden mit allen PCs geteilt.`;
+  else if (shared) t = `Verbunden mit <b>${esc(dirHandle.name)}</b>. Rechnungen und Archiv werden mit allen PCs geteilt.${LS.get('rs_letzteSicherung', null) ? ' Letzte Sicherung: ' + RS.dateShort(LS.get('rs_letzteSicherung', null)) + '.' : ''}`;
   else t = `Ordner <b>${esc(dirHandle.name)}</b> ist noch nicht freigegeben. <button class="btn sm pri" data-connect>Jetzt verbinden</button>`;
   $('folderInfo').innerHTML = t; $('folderInfo2').innerHTML = t;
   $('connectBanner').innerHTML = (dirHandle && !shared) ? `<div class="warn">Der Rechnungsordner <b>${esc(dirHandle.name)}</b> muss nach dem Öffnen einmal freigegeben werden, damit du den aktuellen Stand der anderen PCs siehst. <button class="btn sm pri" data-connect>Ordner verbinden</button></div>` : '';
@@ -626,7 +631,27 @@ async function connectShared() {
   shared = true;
   setFolderInfo();
 }
+/* ---------- Automatische Sicherung: einmal pro Woche in Daten\Sicherungen ---------- */
+async function autoSicherung(force) {
+  if (!shared || !dirHandle) return;
+  try {
+    const { d } = await dataDirs();
+    const sd = await d.getDirectoryHandle('Sicherungen', { create: true });
+    const namen = [];
+    for await (const [name, h] of sd.entries()) if (h.kind === 'file' && /^Sicherung \d{4}-\d{2}-\d{2}\.json$/.test(name)) namen.push(name);
+    namen.sort();
+    const heute = RS.todayISO(), letzte = namen.length ? namen[namen.length - 1].slice(10, 20) : null;
+    if (!force && letzte && RS.addDays(letzte, 7) > heute) return;
+    await writeJSON(sd, `Sicherung ${heute}.json`, { erstellt: new Date().toISOString(), settings: S, archiv: ARCHIV.filter(a => !a.demo) });
+    if (!namen.includes(`Sicherung ${heute}.json`)) namen.push(`Sicherung ${heute}.json`);
+    namen.sort();
+    for (const n of namen.slice(0, Math.max(0, namen.length - 12))) { try { await sd.removeEntry(n); } catch { /* egal */ } }   // die letzten 12 Wochen behalten
+    LS.set('rs_letzteSicherung', heute);
+    setFolderInfo();
+  } catch (e) { console.warn('Sicherung fehlgeschlagen', e); }
+}
 function afterSharedLoad() {
+  autoSicherung();
   renderTodoBadges();
   if (inv && !editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; changed(true); }
   if ($('v-archiv').classList.contains('on')) renderArchiv();
@@ -748,7 +773,7 @@ async function onSave() {
     if (i >= 0) { rec.kaution.status = ARCHIV[i].kaution.status; rec.kaution.erstattetAm = ARCHIV[i].kaution.erstattetAm; ARCHIV[i] = rec; } else ARCHIV.unshift(rec);
     sortArchiv(ARCHIV);
     await storeInv(rec);
-    renderKunden(); renderTodoBadges();
+    renderKunden(); renderTodoBadges(); autoSicherung();
     if (r.fallback) showResult(r.files, r.where); else toast(`Gespeichert: ${r.n} Dateien ${r.where}.`, 5000);
     newInvoice();
   } catch (e) { console.error(e); await ask('Speichern hat nicht geklappt:\n' + (e && e.message || e)); }
@@ -1014,6 +1039,7 @@ $('saveSettings').onclick = async () => {
   if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; }
   changed(); toast(shared ? 'Einstellungen gespeichert, gilt für alle PCs.' : 'Einstellungen gespeichert.');
 };
+$('sichernJetzt').onclick = async () => { if (!shared) { toast('Erst unter Einstellungen den Hauptordner wählen.'); return; } await autoSicherung(true); toast('Sicherung gespeichert in ' + dirHandle.name + '\\Daten\\Sicherungen.'); };
 $('backup').onclick = () => download(`Rechnungssystem-Sicherung-${RS.todayISO()}.json`, new Blob([JSON.stringify({ settings: S, archiv: ARCHIV }, null, 1)], { type: 'application/json' }));
 $('restore').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
