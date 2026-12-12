@@ -101,6 +101,12 @@ nav button.on .todo{background:#fde047}
 <div class="grid">
 <div>
   <div class="card">
+    <h2>Was möchtest du erstellen?</h2>
+    <div class="seg" id="belegart"><button data-b="rechnung">Rechnung</button><button data-b="vermittlung">Vermittlungsrechnung</button><button data-b="pkv">Privatkaufvertrag</button></div>
+    <div class="info" id="belegInfo" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card" id="typeCard">
     <h2>Verkaufsart</h2>
     <div class="types" id="types"></div>
     <div class="bar" style="margin-top:10px">
@@ -110,17 +116,30 @@ nav button.on .todo{background:#fde047}
   </div>
 
   <div class="card">
-    <h2>Rechnung</h2>
+    <h2 id="belegH">Rechnung</h2>
     <div class="row">
-      <label class="c4">Rechnungs-Nr.<input id="nr"></label>
-      <label class="c4">Rechnungsdatum<input id="datum" type="date"></label>
-      <label class="c4">Lieferdatum<input id="lieferdatum" type="date"></label>
+      <label class="c4"><span id="nrLab">Rechnungs-Nr.</span><input id="nr"></label>
+      <label class="c4"><span id="datumLab">Rechnungsdatum</span><input id="datum" type="date"></label>
+      <label class="c4"><span id="lieferLab">Lieferdatum</span><input id="lieferdatum" type="date"></label>
     </div>
-    <div class="row">
+    <div class="row" id="spracheRow">
       <label class="c6">Sprache der Rechnung<select id="sprache"><option value="de">Deutsch</option><option value="fr">Deutsch + Französisch</option><option value="en">Deutsch + Englisch</option></select></label>
       <label class="c6" id="grundBox" style="display:none">Grund der Gutschrift<input id="gs_grund" placeholder="z. B. Preisnachlass wegen Kratzer"></label>
     </div>
     <div class="info" id="editinfo"></div>
+  </div>
+
+  <div class="card" id="vkCard" style="display:none">
+    <h2>Verkäufer (Privatperson, Eigentümer des Fahrzeugs)</h2>
+    <div class="row">
+      <label class="c6">Name<input id="vk_name" autocomplete="off"></label>
+      <label class="c6">Straße, Nr.<input id="vk_strasse" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <label class="c4">PLZ, Ort<input id="vk_plzort" autocomplete="off"></label>
+      <label class="c4">Ausweis-Nr.<input id="vk_ausweis" autocomplete="off"></label>
+      <label class="c4">Telefon<input id="vk_tel" autocomplete="off"></label>
+    </div>
   </div>
 
   <div class="card">
@@ -161,10 +180,23 @@ nav button.on .todo{background:#fde047}
       <label class="c12">Ausstattung / Zusatz (optional)<input id="fz_ausstattung"></label>
     </div>
     <div class="row">
-      <label class="c5">Verkaufspreis Fahrzeug (€)<input id="fz_preis" inputmode="decimal" placeholder="59.840,00"></label>
+      <label class="c5"><span id="preisLab">Verkaufspreis Fahrzeug (€)</span><input id="fz_preis" inputmode="decimal" placeholder="59.840,00"></label>
       <div class="c7" id="preismodusBox" style="display:flex;align-items:flex-end">
         <div class="seg" id="preismodus"><button data-p="brutto">Preis ist Brutto (inkl. MwSt)</button><button data-p="netto">Preis ist Netto</button></div>
       </div>
+    </div>
+    <div class="row" id="provBox" style="display:none">
+      <label class="c5">Vermittlungsprovision (€)<input id="provision" inputmode="decimal" placeholder="800,00"></label>
+      <div class="c7 info" style="align-self:flex-end" id="provInfo"></div>
+    </div>
+    <div class="row" id="pkvBox" style="display:none">
+      <label class="c4">Amtl. Kennzeichen<input id="pk_kennzeichen"></label>
+      <label class="c4">Nächste HU<input id="pk_hu" placeholder="08/2027"></label>
+      <label class="c4">Anzahl Schlüssel<input id="pk_schluessel"></label>
+      <label class="c6">Zulassungsbescheinigung Teil II Nr.<input id="pk_zb2"></label>
+      <label class="c6">Ort des Vertrags<input id="pk_ort" placeholder="z. B. Nauheim"></label>
+      <label class="c12">Mit übergeben werden<input id="pk_uebergabe" placeholder="Zulassungsbescheinigung Teil I und II, Serviceheft, 2 Schlüssel"></label>
+      <label class="c12">Bekannte Unfallschäden / Mängel (leer = keine bekannt)<textarea id="pk_unfall"></textarea></label>
     </div>
     <div id="extras"></div>
     <button class="btn sm" id="addExtra">+ weitere Position (z. B. Ausfuhrkennzeichen, Überführung)</button>
@@ -187,7 +219,7 @@ nav button.on .todo{background:#fde047}
       <label class="c6">Zahlung<select id="zahlart"><option value="ueberweisung">Überweisung, sofort fällig</option><option value="bar">Bar erhalten</option><option value="karte">Mit Karte bezahlt (EC / Kreditkarte)</option><option value="bezahlt">Bereits vollständig bezahlt</option></select></label>
       <label class="c6">Anzahlung erhalten (€)<input id="anzahlung" inputmode="decimal"></label>
     </div>
-    <label class="chk"><input type="checkbox" id="hinweisUnfall"> Hinweis „Unfallschäden und Nachlackierungen möglich, wie besichtigt“</label>
+    <label class="chk" id="unfallChk"><input type="checkbox" id="hinweisUnfall"> Hinweis „Unfallschäden und Nachlackierungen möglich, wie besichtigt“</label>
     <div class="row" style="margin-top:8px">
       <label class="c12">Eigene Bemerkung auf der Rechnung<textarea id="bemerkung" placeholder="z. B. Übergeben: 2 Schlüssel, Zulassungsbescheinigung Teil I + II, COC"></textarea></label>
     </div>
@@ -345,9 +377,10 @@ $('rclose') && ($('rclose').onclick = () => $('result').classList.remove('on'));
 function toast(t, ms = 3500) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), ms); }
 
 /* ---------- Nummer + Datum ---------- */
-function nextNr(datum) {
+function nextNr(datum, art) {
   const y = Number((datum || RS.todayISO()).slice(0, 4)), yy = String(y).slice(2);
   let max = 0;
+  if (art === 'pkv') { for (const a of ARCHIV) { const m = String(a.nr).match(/^PKV-(\d+)-(\d{2})$/); if (m && m[2] === yy) max = Math.max(max, Number(m[1])); } return 'PKV-' + (max + 1) + '-' + yy; }
   for (const a of ARCHIV) { const m = String(a.nr).match(/^(\d+)-(\d{2})$/); if (m && m[2] === yy) max = Math.max(max, Number(m[1])); }
   const start = Number(S.nrJahr) === y ? Number(S.nextNr) || 1 : 1;
   return Math.max(max + 1, start) + '-' + yy;
@@ -360,7 +393,8 @@ function blankInv() {
     kunde: { name: '', firma: '', strasse: '', plzort: '', land: 'Deutschland', ustid: '', ausweis: '', tel: '', email: '', iban: '' },
     fz: { marke: '', modell: '', km: '', fin: '', ez: '', farbe: '', ausstattung: '', preis: '' }, extras: [],
     kaution: { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: false, status: 'offen' },
-    zahlart: 'ueberweisung', anzahlung: '', hinweisUnfall: true, bemerkung: '', sprache: 'de' };
+    zahlart: 'ueberweisung', anzahlung: '', hinweisUnfall: true, bemerkung: '', sprache: 'de',
+    belegart: 'rechnung', provision: '', verkaeufer: { name: '', strasse: '', plzort: '', ausweis: '', tel: '' }, pkv: {} };
 }
 
 /* ---------- Formular <-> Objekt ---------- */
@@ -368,11 +402,16 @@ const FIELDS = { nr: 'nr', datum: 'datum', lieferdatum: 'lieferdatum', zahlart: 
   k_name: 'kunde.name', k_firma: 'kunde.firma', k_strasse: 'kunde.strasse', k_plzort: 'kunde.plzort', k_land: 'kunde.land', k_ustid: 'kunde.ustid',
   k_ausweis: 'kunde.ausweis', k_tel: 'kunde.tel', k_email: 'kunde.email', k_iban: 'kunde.iban',
   fz_marke: 'fz.marke', fz_modell: 'fz.modell', fz_km: 'fz.km', fz_fin: 'fz.fin', fz_ez: 'fz.ez', fz_farbe: 'fz.farbe', fz_ausstattung: 'fz.ausstattung', fz_preis: 'fz.preis',
-  ka_betrag: 'kaution.betrag', ka_frist: 'kaution.fristTage', sprache: 'sprache' };
+  ka_betrag: 'kaution.betrag', ka_frist: 'kaution.fristTage', sprache: 'sprache', provision: 'provision',
+  vk_name: 'verkaeufer.name', vk_strasse: 'verkaeufer.strasse', vk_plzort: 'verkaeufer.plzort', vk_ausweis: 'verkaeufer.ausweis', vk_tel: 'verkaeufer.tel',
+  pk_kennzeichen: 'pkv.kennzeichen', pk_hu: 'pkv.hu', pk_zb2: 'pkv.zb2', pk_schluessel: 'pkv.schluessel', pk_uebergabe: 'pkv.uebergabe', pk_unfall: 'pkv.unfall', pk_ort: 'pkv.ort' };
+const BELEG = { rechnung: 'Rechnung', vermittlung: 'Vermittlung', pkv: 'Privatkaufvertrag' };
+function norm(o) { o.belegart = o.belegart || 'rechnung'; o.verkaeufer = o.verkaeufer || {}; o.pkv = o.pkv || {}; if (o.provision == null) o.provision = ''; return o; }
 const getP = (o, p) => p.split('.').reduce((a, k) => a && a[k], o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
 
 function fill() {
+  norm(inv);
   for (const [id, p] of Object.entries(FIELDS)) $(id).value = getP(inv, p) ?? '';
   $('hinweisUnfall').checked = !!inv.hinweisUnfall;
   $('ka_an').checked = !!inv.kaution.an;
@@ -387,10 +426,35 @@ function renderToggles() {
   document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.t === inv.typ));
   document.querySelectorAll('#kundentyp button').forEach(b => b.classList.toggle('on', b.dataset.k === inv.kundentyp));
   document.querySelectorAll('#preismodus button').forEach(b => b.classList.toggle('on', b.dataset.p === inv.preisModus));
-  const T = RS.TYPES[inv.typ];
-  $('preismodusBox').style.visibility = T.mode === 'regel' ? 'visible' : 'hidden';
-  $('kautionCard').style.display = (T.mode === 'igl' || T.mode === 'ausfuhr') ? '' : 'none';
+  const T = RS.TYPES[inv.typ], b = inv.belegart || 'rechnung', V = b === 'vermittlung', P = b === 'pkv';
+  document.querySelectorAll('#belegart button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
+  const sh = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+  sh('typeCard', !P); sh('vkCard', V || P); sh('provBox', V); sh('pkvBox', P); sh('texteCard', !P); sh('spracheRow', !P);
+  sh('extras', !P); sh('addExtra', !P); sh('unfallChk', !P);
+  $('belegH').textContent = P ? 'Privatkaufvertrag' : V ? 'Vermittlungsrechnung' : 'Rechnung';
+  $('nrLab').textContent = P ? 'Vertrags-Nr. (nur intern)' : 'Rechnungs-Nr.';
+  $('datumLab').textContent = P ? 'Datum' : 'Rechnungsdatum';
+  $('lieferLab').textContent = P ? 'Übergabe am' : 'Lieferdatum';
+  $('preisLab').textContent = V ? 'Kaufpreis Fahrzeug für den Verkäufer (€)' : P ? 'Kaufpreis (€)' : 'Verkaufspreis Fahrzeug (€)';
+  $('addExtra').textContent = V ? '+ weitere Leistung (z. B. Überführung, Ausfuhrkennzeichen), wird wie die Provision versteuert' : '+ weitere Position (z. B. Ausfuhrkennzeichen, Überführung)';
+  $('belegInfo').textContent = V ? 'Du verkaufst im Namen eines privaten Verkäufers. Der Kaufpreis ist ohne MwSt (Fremdgeld), versteuert wird nur deine Provision.'
+    : P ? 'Kaufvertrag zwischen zwei Privatpersonen, ohne Firmenkopf. Wird nicht in Umsatz oder Steuerberater-Liste gezählt.' : '';
+  const provUst = V && RS.calc(inv, S).provMode === 'ust';
+  $('preismodusBox').style.visibility = (V ? provUst : !P && T.mode === 'regel') ? 'visible' : 'hidden';
+  document.querySelectorAll('#preismodus button').forEach(x => { x.textContent = x.dataset.p === 'brutto' ? (V ? 'Provision ist Brutto (inkl. MwSt)' : 'Preis ist Brutto (inkl. MwSt)') : (V ? 'Provision ist Netto' : 'Preis ist Netto'); });
+  if (V) { const pm = RS.calc(inv, S).provMode; $('provInfo').textContent = pm === 'rc' ? 'Provision ohne MwSt (Reverse Charge, Händler in der EU).' : pm === 'nst' ? 'Provision ohne MwSt (Firma im Drittland, nicht steuerbar).' : 'Auf die Provision kommen 19 % MwSt.'; }
+  $('kautionCard').style.display = !V && !P && (T.mode === 'igl' || T.mode === 'ausfuhr') ? '' : 'none';
 }
+function onBeleg(b) {
+  if (inv.belegart === b) return;
+  if (inv.texte && Object.keys(inv.texte).length) inv.texte = {};
+  inv.belegart = b;
+  if (b !== 'rechnung') { inv.kaution.an = false; $('ka_an').checked = false; }
+  if (b === 'pkv' && inv.zahlart === 'ueberweisung') { inv.zahlart = 'bar'; $('zahlart').value = 'bar'; }
+  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, b); $('nr').value = inv.nr; }
+  renderToggles(); changed();
+}
+document.querySelectorAll('#belegart button').forEach(x => x.onclick = () => onBeleg(x.dataset.b));
 function renderExtras() {
   const box = $('extras'); box.innerHTML = '';
   inv.extras.forEach((e, i) => {
@@ -407,6 +471,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 function autoKaution() {
   const T = RS.TYPES[inv.typ];
+  if (inv.belegart && inv.belegart !== 'rechnung') return;
   if (!(T.mode === 'igl' || T.mode === 'ausfuhr')) return;
   if (!inv.kaution.manuell) {
     const m = RS.calc({ ...inv, kaution: { an: false } }, S);
@@ -555,7 +620,7 @@ async function connectShared() {
 }
 function afterSharedLoad() {
   renderTodoBadges();
-  if (inv && !editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum); $('nr').value = inv.nr; changed(true); }
+  if (inv && !editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; changed(true); }
   if ($('v-archiv').classList.contains('on')) renderArchiv();
   if ($('v-einst').classList.contains('on')) fillSettings();
 }
@@ -659,7 +724,7 @@ async function onSave() {
   try {
     // frischen Stand aller PCs holen, dann Nummer vergeben
     if (dirHandle && await ensurePerm()) await connectShared();
-    if (!editingId && inv.nrAuto !== false) inv.nr = nextNr(inv.datum);
+    if (!editingId && inv.nrAuto !== false) inv.nr = nextNr(inv.datum, inv.belegart);
     const dup = ARCHIV.find(a => a.nr === inv.nr && a.id !== editingId);
     if (dup && !(await ask(`Die Nummer ${inv.nr} gibt es schon (${dup.kunde.firma || dup.kunde.name}, ${RS.dateShort(dup.datum)}). Trotzdem speichern?`))) return;
     const rec = JSON.parse(JSON.stringify(inv));
@@ -758,7 +823,7 @@ async function loeschen(a) {
   ARCHIV = ARCHIV.filter(x => x.id !== a.id);
   for (const o of ARCHIV) if (o.storniertDurch === nr) { delete o.storniertDurch; if (o.kaution && o.kaution.status === 'storniert') o.kaution.status = 'offen'; await storeInv(o); }
   if (!shared) LS.set('rs_archiv', ARCHIV.filter(x => !x.demo));
-  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum); $('nr').value = inv.nr; changed(true); }
+  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; changed(true); }
   renderArchiv(); renderKunden();
   toast(`Beleg ${nr} gelöscht (${weg} Datei(en) entfernt). Nächste Nummer: ${nextNr(RS.todayISO())}.`, 5000);
 }
@@ -767,6 +832,15 @@ async function loeschen(a) {
 function aufgabenDef(a) {
   const ablage = a.zahlart === 'bar' ? 'In die Ablage „Bar“ für den Steuerberater eingelegt' : a.zahlart === 'karte' ? 'In die Ablage „Karte“ für den Steuerberater eingelegt' : 'In die Ablage für den Steuerberater eingelegt';
   if (a.storno) return [{ k: 'druck', t: 'Beleg gedruckt' }, { k: 'akte', t: ablage }];
+  if (a.belegart === 'pkv') return [{ k: 'druck', t: 'Vertrag zweimal gedruckt' }, { k: 'unterschrift', t: 'Von Verkäufer und Käufer unterschrieben, je ein Exemplar' }, { k: 'ausweis', t: 'Ausweise von beiden gesehen bzw. kopiert' }];
+  if (a.belegart === 'vermittlung') {
+    const V = [{ k: 'druck', t: 'Vermittlungsrechnung gedruckt' }, { k: 'akte', t: ablage },
+      { k: 'ausweis', t: 'Ausweis von Verkäufer und Käufer kopiert' },
+      { k: 'auftrag', t: 'Vermittlungsauftrag / Vollmacht vom Verkäufer liegt vor' },
+      { k: 'auszahlung', t: 'Kaufpreis an den Verkäufer ausgezahlt', h: 'Fremdgeld, mit Quittung oder Überweisungsbeleg ablegen' }];
+    if (RS.TYPES[a.typ].mode === 'ausfuhr') V.push({ k: 'ausfuhr', t: 'Ausfuhrnachweis erhalten', auto: x => (x.nachweise || []).length > 0 });
+    return V;
+  }
   const mode = RS.TYPES[a.typ].mode;
   const L = [{ k: 'druck', t: 'Rechnung gedruckt' }, { k: 'akte', t: ablage }];
   if (mode === 'igl') L.push(
@@ -797,7 +871,7 @@ let tdRec = null;
 function openTodo(a) {
   tdRec = a;
   $('tdTitle').textContent = `Aufgaben zu ${a.nr}`;
-  $('tdSub').textContent = `${a.kunde.firma || a.kunde.name || ''} · ${a.fz.marke || ''} ${a.fz.modell || ''} · ${RS.TYPES[a.typ].kurz}`;
+  $('tdSub').textContent = `${a.kunde.firma || a.kunde.name || ''} · ${a.fz.marke || ''} ${a.fz.modell || ''} · ${a.belegart === 'pkv' ? 'Privatkaufvertrag' : (a.belegart === 'vermittlung' ? 'Vermittlung, ' : '') + RS.TYPES[a.typ].kurz}`;
   $('tdList').innerHTML = aufgabenDef(a).map(d => {
     const done = istErledigt(a, d), am = (a.aufgaben || {})[d.k];
     const sub = d.auto && d.auto(a) && !am ? 'automatisch erkannt' : am ? 'erledigt am ' + RS.dateShort(am) : (d.h || '');
@@ -862,22 +936,22 @@ function renderArchiv() {
   const offen = ARCHIV.filter(a => a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen');
   const late = offen.filter(a => a.kaution.frist && a.kaution.frist < RS.todayISO());
   const y = RS.todayISO().slice(0, 4);
-  const jahr = ARCHIV.filter(a => a.datum.startsWith(y));
+  const jahr = ARCHIV.filter(a => a.datum.startsWith(y) && a.belegart !== 'pkv');
   $('kpi').innerHTML = `<div><b>${jahr.length}</b><span>Rechnungen ${y}</span></div><div><b>${RS.eur(jahr.reduce((s, a) => s + (a.summe || 0), 0))}</b><span>Umsatz ${y} (Rechnungsbeträge)</span></div>
     <div><b>${offen.length} · ${RS.eur(offen.reduce((s, a) => s + (a.kautionBetragC || 0), 0))}</b><span>offene Kautionen</span></div><div><b style="color:${late.length ? '#b91c1c' : 'inherit'}">${late.length}</b><span>Kautionen über der Frist</span></div>`;
   const cnt = {}; ARCHIV.forEach(a => cnt[a.nr] = (cnt[a.nr] || 0) + 1);
   $('liste').innerHTML = rows.map(a => `<tr>
     <td><b>${esc(a.nr)}</b>${cnt[a.nr] > 1 ? ' <span class="pill p-late">doppelt!</span>' : ''}<div style="margin-top:4px">${todoPill(a)}</div></td><td>${RS.dateShort(a.datum)}</td><td>${esc(a.kunde.firma || a.kunde.name)}</td>
     <td>${esc(a.fz.marke)} ${esc(a.fz.modell)}<br><span class="info">${esc(a.fz.fin)}</span></td><td>${esc(a.kunde.land)}</td>
-    <td>${esc(RS.TYPES[a.typ].kurz)}${a.storno ? `<div class="belegart">${a.storno.art === 'storno' ? 'Storno' : 'Gutschrift'} zu ${esc(a.storno.zuNr)}</div>` : ''}${a.storniertDurch ? `<div><span class="pill p-keep">storniert durch ${esc(a.storniertDurch)}</span></div>` : ''}</td>
-    <td style="text-align:right">${RS.eur(a.summe || 0)}</td><td>${kautionPill(a)}${(a.nachweise || []).length ? `<div class="nwlist">${a.nachweise.map((n, i) => `<a href="#" data-a="nw" data-i="${i}" data-id="${a.id}">📎 Nachweis ${i + 1} (${RS.dateShort(n.am)})</a>`).join('')}</div>` : ''}</td>
+    <td>${a.belegart === 'pkv' ? '<b>Privatkaufvertrag</b>' : (a.belegart === 'vermittlung' ? '<b>Vermittlung</b><br>' : '') + esc(RS.TYPES[a.typ].kurz)}${a.storno ? `<div class="belegart">${a.storno.art === 'storno' ? 'Storno' : 'Gutschrift'} zu ${esc(a.storno.zuNr)}</div>` : ''}${a.storniertDurch ? `<div><span class="pill p-keep">storniert durch ${esc(a.storniertDurch)}</span></div>` : ''}</td>
+    <td style="text-align:right">${RS.eur(a.summe || 0)}${a.belegart === 'vermittlung' ? `<div class="info">Provision<br>Kaufpreis ${RS.eur(RS.cents(a.fz.preis))}</div>` : ''}</td><td>${kautionPill(a)}${(a.nachweise || []).length ? `<div class="nwlist">${a.nachweise.map((n, i) => `<a href="#" data-a="nw" data-i="${i}" data-id="${a.id}">📎 Nachweis ${i + 1} (${RS.dateShort(n.am)})</a>`).join('')}</div>` : ''}</td>
     <td>
       <button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>
       <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit gleichem Käufer">Kopie</button>
       <button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>
       <button class="btn sm" data-a="nwadd" data-id="${a.id}" title="Foto der Papiere oder Ausfuhrnachweis ablegen">📎 Nachweis</button>
       <button class="btn sm" data-a="del" data-id="${a.id}" title="Nur für Testbelege">🗑</button>
-      ${!a.storno && !a.storniertDurch ? `<button class="btn sm" data-a="storno" data-id="${a.id}">Storno</button><button class="btn sm" data-a="gs" data-id="${a.id}">Gutschrift</button>` : ''}
+      ${!a.storno && !a.storniertDurch && a.belegart !== 'pkv' ? `<button class="btn sm" data-a="storno" data-id="${a.id}">Storno</button>${a.belegart === 'vermittlung' ? '' : `<button class="btn sm" data-a="gs" data-id="${a.id}">Gutschrift</button>`}` : ''}
       ${a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen' ? `<button class="btn sm" data-a="back" data-id="${a.id}">Papiere da, erstattet</button><button class="btn sm" data-a="keep" data-id="${a.id}">einbehalten</button>` : ''}
       ${a.kaution && a.kaution.an && (a.kaution.status || 'offen') !== 'offen' ? `<button class="btn sm" data-a="reopen" data-id="${a.id}">wieder offen</button>` : ''}
     </td></tr>`).join('') || '<tr><td colspan="9" class="info" style="padding:18px">Noch keine Rechnungen gespeichert.</td></tr>';
@@ -928,7 +1002,7 @@ $('saveSettings').onclick = async () => {
   S.nextNr = parseInt($('s_nextNr').value, 10) || 1; S.nrJahr = parseInt($('s_nrJahr').value, 10) || Number(RS.todayISO().slice(0, 4));
   S.kautionProzent = parseFloat($('s_kautionProzent').value) || 0; S.kautionFristTage = parseInt($('s_kautionFristTage').value, 10) || 60; S.agbAnhaengen = $('s_agb').checked;
   await storeSettings();
-  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum); $('nr').value = inv.nr; }
+  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; }
   changed(); toast(shared ? 'Einstellungen gespeichert, gilt für alle PCs.' : 'Einstellungen gespeichert.');
 };
 $('backup').onclick = () => download(`Rechnungssystem-Sicherung-${RS.todayISO()}.json`, new Blob([JSON.stringify({ settings: S, archiv: ARCHIV }, null, 1)], { type: 'application/json' }));
@@ -964,7 +1038,7 @@ for (const [id, p] of Object.entries(FIELDS)) {
     setP(inv, p, v);
     if (id === 'ka_betrag') inv.kaution.manuell = true;
     if (id === 'nr') inv.nrAuto = false;
-    if (id === 'datum') { inv.datumAuto = false; if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(v); $('nr').value = inv.nr; } }
+    if (id === 'datum') { inv.datumAuto = false; if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(v, inv.belegart); $('nr').value = inv.nr; } }
     changed();
   });
 }
@@ -981,7 +1055,7 @@ function autoSprache() {
 // Kundenkartei: Stammkunden aus dem Archiv
 function kundenListe() {
   const map = new Map();
-  for (const a of ARCHIV) { if (a.demo) continue; const k = (a.kunde.firma || a.kunde.name || '').trim(); if (k && !map.has(k.toLowerCase())) map.set(k.toLowerCase(), a); }
+  for (const a of ARCHIV) { if (a.demo || a.belegart === 'pkv') continue; const k = (a.kunde.firma || a.kunde.name || '').trim(); if (k && !map.has(k.toLowerCase())) map.set(k.toLowerCase(), a); }
   return [...map.values()];
 }
 function renderKunden() {
@@ -1013,7 +1087,7 @@ $('neuBtn').onclick = async () => { if (await ask('Aktuelle Eingaben verwerfen u
 function refreshDate() {
   if (!inv || editingId || !inv.datumAuto) return;
   const d = RS.todayISO();
-  if (inv.datum !== d) { inv.datum = d; inv.lieferdatum = d; inv.nr = nextNr(d); $('datum').value = d; $('lieferdatum').value = d; $('nr').value = inv.nr; changed(); }
+  if (inv.datum !== d) { inv.datum = d; inv.lieferdatum = d; inv.nr = nextNr(d, inv.belegart); $('datum').value = d; $('lieferdatum').value = d; $('nr').value = inv.nr; changed(); }
 }
 document.addEventListener('visibilitychange', async () => {
   refreshDate();
@@ -1043,7 +1117,7 @@ $('demoBtn').onclick = demoAn;
 
 (function init() {
   const e = LS.get('rs_entwurf', null);
-  if (e && e.inv) { inv = e.inv; editingId = e.editingId || null; if (!editingId && inv.datumAuto !== false) { const d = RS.todayISO(); inv.datum = d; inv.lieferdatum = d; } if (!editingId && e.inv.nrAuto !== false) inv.nr = nextNr(inv.datum); }
+  if (e && e.inv) { inv = e.inv; editingId = e.editingId || null; if (!editingId && inv.datumAuto !== false) { const d = RS.todayISO(); inv.datum = d; inv.lieferdatum = d; } if (!editingId && e.inv.nrAuto !== false) inv.nr = nextNr(inv.datum, inv.belegart); }
   else inv = blankInv();
   fill(); changed(true); loadFolder().then(() => { afterSharedLoad(); if (/[?&]demo\b/.test(location.search)) { demoAn(); show('archiv'); } }); loadExtraDirs();
 })();
