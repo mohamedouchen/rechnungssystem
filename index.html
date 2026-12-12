@@ -235,7 +235,10 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
   <div class="card">
     <h2>Speicherordner</h2>
     <p class="info">Wähle auf jedem PC einmal denselben Ordner, am besten in OneDrive, Google Drive oder Dropbox (z. B. „Rechnungen“). Jede Rechnung landet dann als Word in <b>Word\Jahr</b> und als PDF in <b>PDF\Jahr</b>. Archiv, Kautionen, Einstellungen und Nummernzähler liegen in <b>Daten</b> und sind auf allen PCs gleich. Funktioniert in Chrome und Edge.</p>
-    <div class="bar"><button class="btn pri" id="pickFolder">Ordner wählen</button><span class="folder" id="folderInfo2"></span></div>
+    <div class="bar"><button class="btn pri" id="pickFolder">Hauptordner wählen</button><span class="folder" id="folderInfo2"></span></div>
+    <p class="info" style="margin-top:14px">Optional: eigene Ordner für Word- und PDF-Rechnungen. Wenn gesetzt, landen die Rechnungen dort (mit Unterordner je Jahr). Archiv, Nachweise und Steuerberater-Listen bleiben im Hauptordner.</p>
+    <div class="bar" style="margin-bottom:6px"><button class="btn" data-pick="Word">Ordner für Word-Rechnungen</button><span class="folder" id="info_Word"></span></div>
+    <div class="bar"><button class="btn" data-pick="PDF">Ordner für PDF-Rechnungen</button><span class="folder" id="info_PDF"></span></div>
   </div>
   <div class="card">
     <h2>Nummern &amp; Kaution</h2>
@@ -31662,6 +31665,34 @@ async function storeSettings() {
   LS.set('rs_settings', S);
   if (shared) { const { d } = await dataDirs(); await writeJSON(d, 'einstellungen.json', S); }
 }
+// eigene Zielordner für Word / PDF (pro PC im Browser gemerkt)
+const extraDirs = { Word: null, PDF: null };
+async function loadExtraDirs() {
+  if (!fsSupported) return;
+  for (const k of ['Word', 'PDF']) { try { extraDirs[k] = await DB.get('dir' + k) || null; } catch { extraDirs[k] = null; } }
+  setExtraInfo();
+}
+function setExtraInfo() {
+  for (const k of ['Word', 'PDF']) {
+    const h = extraDirs[k], el = $('info_' + k); if (!el) continue;
+    el.innerHTML = h ? `<b>${esc(h.name)}</b> <button class="btn sm" data-unpick="${k}">entfernen</button>` : `nicht gesetzt (${dirHandle ? 'Hauptordner\\' + k : 'Download'})`;
+  }
+}
+document.addEventListener('click', async e => {
+  const pk = e.target.dataset && e.target.dataset.pick, up = e.target.dataset && e.target.dataset.unpick;
+  if (pk) {
+    try { const h = await window.showDirectoryPicker({ id: 'rechnungen' + pk, mode: 'readwrite' }); extraDirs[pk] = h; await DB.set('dir' + pk, h); setExtraInfo(); toast(`${pk}-Rechnungen werden ab jetzt in „${h.name}“ gespeichert.`); }
+    catch (err) { if (err.name !== 'AbortError') toast('Ordner konnte nicht gesetzt werden: ' + err.message); }
+  }
+  if (up) { extraDirs[up] = null; await DB.set('dir' + up, null); setExtraInfo(); }
+});
+async function permOk(h) { const o = { mode: 'readwrite' }; if (await h.queryPermission(o) === 'granted') return true; return (await h.requestPermission(o)) === 'granted'; }
+async function writeIn(root, sub, name, blob) {
+  let d = root;
+  for (const s of sub) d = await d.getDirectoryHandle(s, { create: true });
+  const fh = await d.getFileHandle(name, { create: true });
+  const w = await fh.createWritable(); await w.write(blob); await w.close();
+}
 async function writeFile(sub, name, blob) {
   let d = dirHandle;
   for (const s of sub) d = await d.getDirectoryHandle(s, { create: true });
@@ -31691,11 +31722,21 @@ async function saveAll(theInv) {
 }
 async function saveFiles(files, year) {
   let where;
-  if (fsSupported && dirHandle && (shared || await ensurePerm())) {
-    for (const [sub, name, blob] of files) await writeFile(year ? [sub, year] : [sub], name, blob);
-    const subs = [...new Set(files.map(f => f[0]))];
-    where = `in ${dirHandle.name}\\` + subs.map(x => year ? `${x}\\${year}` : x).join(' und \\');
-  } else {
+  const mainOk = fsSupported && dirHandle && (shared || await ensurePerm());
+  const ziel = {};
+  for (const k of ['Word', 'PDF']) if (extraDirs[k] && files.some(f => f[0] === k)) { try { if (await permOk(extraDirs[k])) ziel[k] = extraDirs[k]; } catch { /* Ordner nicht erreichbar */ } }
+  if (mainOk || Object.keys(ziel).length) {
+    const orte = [], rest = [];
+    for (const [sub, name, blob] of files) {
+      const y = year ? [year] : [];
+      if (ziel[sub]) { await writeIn(ziel[sub], y, name, blob); orte.push(`${ziel[sub].name}${year ? '\\' + year : ''}`); }
+      else if (mainOk) { await writeFile([sub, ...y], name, blob); orte.push(`${dirHandle.name}\\${sub}${year ? '\\' + year : ''}`); }
+      else rest.push([sub, name, blob]);
+    }
+    if (!rest.length) return { n: files.length, where: 'in ' + [...new Set(orte)].join(' und '), files };
+    files = rest;
+  }
+  {
     if (!isMobile && !embedded) for (const [, name, blob] of files) download(name, blob);
     where = isMobile
       ? 'Auf dem Handy wird nicht automatisch in Ordner gespeichert. Tippe bei jeder Datei auf „Teilen“ (z. B. an WhatsApp, Mail, OneDrive oder „In Dateien sichern“) oder auf „Herunterladen“.'
@@ -31905,7 +31946,7 @@ function show(v) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   if (v === 'archiv') renderArchiv();
-  if (v === 'einst') fillSettings();
+  if (v === 'einst') { fillSettings(); setExtraInfo(); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
 
@@ -31985,7 +32026,7 @@ if (isMobile) { document.querySelector('.pvwrap').style.display = 'none'; $('pvO
   const e = LS.get('rs_entwurf', null);
   if (e && e.inv) { inv = e.inv; editingId = e.editingId || null; if (!editingId && inv.datumAuto !== false) { const d = RS.todayISO(); inv.datum = d; inv.lieferdatum = d; } if (!editingId && e.inv.nrAuto !== false) inv.nr = nextNr(inv.datum); }
   else inv = blankInv();
-  fill(); changed(true); loadFolder().then(afterSharedLoad);
+  fill(); changed(true); loadFolder().then(afterSharedLoad); loadExtraDirs();
 })();
 </script>
 </body>
