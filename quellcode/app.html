@@ -271,6 +271,7 @@ nav button.on .todo{background:#fde047}
   <div class="card">
     <div class="bar" style="margin-bottom:10px">
       <input id="such" placeholder="Suchen: Name, FIN, Nr., Land …" style="max-width:340px">
+      <button class="btn sm" id="impBtn" title="Alte Rechnungen (PDF) aus einem Ordner einlesen">Alte Rechnungen importieren</button>
       <button class="btn sm" id="demoBtn" title="Zwei Beispiel-Rechnungen zum Anschauen, werden nicht gespeichert">Beispiel anzeigen</button>
       <label class="chk"><input type="checkbox" id="nurOffen"> nur offene Kautionen</label>
       <label class="chk"><input type="checkbox" id="nurTodo"> nur mit offenen Aufgaben</label>
@@ -324,6 +325,10 @@ nav button.on .todo{background:#fde047}
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="mbox"><div id="mtext"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="mno">Abbrechen</button><button class="btn pri" id="myes">OK</button></div></div></div>
 <div class="modal" id="todoModal"><div class="mbox" style="white-space:normal"><h3 style="margin:0 0 4px" id="tdTitle"></h3><div class="info" id="tdSub"></div><div id="tdList" style="margin-top:10px"></div><div class="bar" style="justify-content:space-between;margin-top:14px"><button class="btn" id="tdPrint">🖨 Rechnung drucken</button><button class="btn pri" id="tdClose">Fertig</button></div></div></div>
+<div class="modal" id="impModal"><div class="mbox" style="max-width:1100px;white-space:normal"><h3 style="margin:0 0 6px">Alte Rechnungen importieren</h3><div id="impInfo" class="info"></div>
+<div style="max-height:60vh;overflow:auto;margin-top:8px"><table class="list" id="impTab"></table></div>
+<div class="bar" style="justify-content:space-between;margin-top:14px"><label class="chk"><input type="checkbox" id="impAlle" checked> alle markieren</label><span><button class="btn" id="impNo">Abbrechen</button> <button class="btn pri" id="impYes">Übernehmen</button></span></div></div></div>
+<input type="file" id="impFiles" accept="application/pdf,.pdf" multiple hidden>
 <div class="modal" id="result"><div class="mbox"><h3 style="margin:0 0 6px">Rechnung gespeichert</h3><div id="rtext" class="info"></div><div id="rfiles"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" id="rclose">Fertig</button></div></div></div>
 
 <script>/*PDFMAKE*/</script>
@@ -331,6 +336,7 @@ nav button.on .todo{background:#fde047}
 <script>/*DOCX*/</script>
 <script>/*CORE*/</script>
 <script>/*OCRP*/</script>
+<script>/*IMPP*/</script>
 <input type="file" id="scanFile" accept="image/*" multiple hidden>
 <script>
 const AGB = /*AGB*/;
@@ -891,7 +897,7 @@ function aufgabenDef(a) {
   return L;
 }
 const istErledigt = (a, d) => !!((a.aufgaben || {})[d.k]) || (d.auto ? d.auto(a) : false);
-const offeneAufgaben = a => a.storniertDurch ? [] : aufgabenDef(a).filter(d => !istErledigt(a, d));
+const offeneAufgaben = a => a.storniertDurch || a.importiert ? [] : aufgabenDef(a).filter(d => !istErledigt(a, d));
 function todoPill(a) {
   const o = offeneAufgaben(a).length;
   return o ? `<button class="todoBtn" data-a="todo" data-id="${a.id}">! ${o} offen</button>` : `<button class="todoBtn todoOk" data-a="todo" data-id="${a.id}">✓ erledigt</button>`;
@@ -981,9 +987,9 @@ function renderArchiv() {
     <td>${a.belegart === 'pkv' ? '<b>Privatkaufvertrag</b>' : (a.belegart === 'vermittlung' ? '<b>Vermittlung</b>' + (a.summe ? '<br>' + esc(RS.TYPES[a.typ].kurz) : '') : esc(RS.TYPES[a.typ].kurz))}${a.storno ? `<div class="belegart">${a.storno.art === 'storno' ? 'Storno' : 'Gutschrift'} zu ${esc(a.storno.zuNr)}</div>` : ''}${a.storniertDurch ? `<div><span class="pill p-keep">storniert durch ${esc(a.storniertDurch)}</span></div>` : ''}</td>
     <td style="text-align:right">${a.belegart === 'vermittlung' ? `${RS.eur(RS.cents(a.fz.preis))}<div class="info">Kaufpreis (Fremdgeld)${a.summe ? '<br>+ Provision ' + RS.eur(a.summe) : ''}</div>` : RS.eur(a.summe || 0)}</td><td>${kautionPill(a)}${(a.nachweise || []).length ? `<div class="nwlist">${a.nachweise.map((n, i) => `<a href="#" data-a="nw" data-i="${i}" data-id="${a.id}">📎 Nachweis ${i + 1} (${RS.dateShort(n.am)})</a>`).join('')}</div>` : ''}</td>
     <td>
-      <button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>
+      ${a.importiert ? `<span class="pill p-keep" title="${esc(a.importiert.datei || '')}">importiert</span>` : `<button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>`}
       <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit gleichem Käufer">Kopie</button>
-      <button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>
+      ${a.importiert ? '' : `<button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>`}
       <button class="btn sm" data-a="nwadd" data-id="${a.id}" title="Foto der Papiere oder Ausfuhrnachweis ablegen">📎 Nachweis</button>
       <button class="btn sm" data-a="del" data-id="${a.id}" title="Nur für Testbelege">🗑</button>
       ${!a.storno && !a.storniertDurch && a.belegart !== 'pkv' ? `<button class="btn sm" data-a="storno" data-id="${a.id}">Storno</button>${a.belegart === 'vermittlung' ? '' : `<button class="btn sm" data-a="gs" data-id="${a.id}">Gutschrift</button>`}` : ''}
@@ -1134,6 +1140,104 @@ $('scanFile').onchange = async () => {
   try { uebernehmeScan(scanZiel, await leseFotos(files, scanZiel === 'fz' ? 'fz' : 'ausweis')); }
   catch (e) { console.error(e); ask('Foto konnte nicht gelesen werden:\n' + (e && e.message || e)); }
 };
+
+/* ---------- Alte Rechnungen (PDF) importieren ---------- */
+const PDF_BASE = location.protocol.startsWith('http') ? new URL('pdf/', location.href).href : 'https://mohamedouchen.github.io/rechnungssystem/pdf/';
+let pdfjsLib = null, impListe = [];
+async function getPdfjs() {
+  if (pdfjsLib) return pdfjsLib;
+  pdfjsLib = await import(PDF_BASE + 'pdf.min.mjs');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_BASE + 'pdf.worker.min.mjs';
+  return pdfjsLib;
+}
+async function pdfZeilen(file) {
+  const lib = await getPdfjs();
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  const pg = await doc.getPage(1); const vp = pg.getViewport({ scale: 1 });
+  const tc = await pg.getTextContent(); doc.destroy();
+  return IMPP.zeilen(tc.items, vp.width);
+}
+async function sammlePdfs(dir, pfad = '', tiefe = 0, out = []) {
+  for await (const [name, h] of dir.entries()) {
+    if (h.kind === 'file' && /\.pdf$/i.test(name)) out.push({ file: await h.getFile(), pfad: pfad + name });
+    else if (h.kind === 'directory' && tiefe < 3 && !/^(Daten|Nachweise|Steuerberater)$/i.test(name)) await sammlePdfs(h, pfad + name + '\\', tiefe + 1, out);
+  }
+  return out;
+}
+const eurTxt = c => (Math.abs(c) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function alsRechnung(r) {
+  const d = r.datum || RS.todayISO();
+  return { id: 'imp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), nr: r.nr, datumAuto: false, datum: d, lieferdatum: d, typ: r.typ, kundentyp: r.kundentyp, preisModus: 'brutto',
+    kunde: { name: '', firma: '', strasse: '', plzort: '', land: 'Deutschland', ustid: '', ausweis: '', tel: '', email: '', iban: '', ...r.kunde },
+    fz: { marke: '', modell: '', km: '', fin: '', ez: '', farbe: '', ausstattung: '', ...r.fz, preis: eurTxt(r.storno ? Math.abs(r.brutto || 0) : (RS.TYPES[r.typ].mode === 'regel' ? r.brutto : r.netto) || 0) },
+    extras: [], kaution: { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: true, status: 'offen' }, zahlart: r.zahlart, anzahlung: '', hinweisUnfall: true, bemerkung: '', sprache: 'de',
+    texte: {}, nachweise: [], belegart: 'rechnung', provision: '', verkaeufer: {}, pkv: {},
+    ...(r.storno ? { storno: { art: r.storno, zuNr: '', zuDatum: '' } } : {}),
+    importiert: { datei: r.quelle, am: RS.todayISO() }, summe: r.brutto || 0, kautionBetragC: 0, gespeichert: new Date().toISOString() };
+}
+async function importStart() {
+  let files = [];
+  if (fsSupported && !isMobile) {
+    let dir; try { dir = await window.showDirectoryPicker({ id: 'altrechnungen', mode: 'read' }); } catch (e) { return; }
+    toast('Suche PDF-Dateien …'); files = await sammlePdfs(dir);
+  } else { $('impFiles').value = ''; $('impFiles').click(); return; }
+  await importLesen(files);
+}
+$('impFiles').onchange = () => importLesen([...$('impFiles').files].map(f => ({ file: f, pfad: f.name })));
+async function importLesen(files) {
+  if (!files.length) { ask('In diesem Ordner wurden keine PDF-Dateien gefunden.'); return; }
+  impListe = []; const btn = $('impBtn'), lbl = btn.textContent; btn.disabled = true;
+  try {
+    for (let i = 0; i < files.length; i++) {
+      btn.textContent = `Lese ${i + 1} von ${files.length} …`;
+      let r;
+      try { r = IMPP.parse(await pdfZeilen(files[i].file), RS.EU, RS.DRITTLAND, files[i].file.name); }
+      catch (e) { r = { skip: true, grund: 'PDF nicht lesbar' }; }
+      r.pfad = files[i].pfad;
+      if (!r.skip && !r.nr && !r.brutto) r = { skip: true, grund: 'keine Rechnung erkannt (evtl. eingescannt)', pfad: files[i].pfad };
+      impListe.push(r);
+    }
+  } finally { btn.disabled = false; btn.textContent = lbl; }
+  // doppelte erkennen: schon im Archiv oder mehrfach (z. B. gleiche Rechnung in zwei Ordnern)
+  const seen = new Set();
+  for (const r of impListe) {
+    if (r.skip) continue;
+    const key = r.nr + '|' + (r.fz.fin || '');
+    const vorhanden = ARCHIV.find(a => !a.demo && a.nr === r.nr);
+    if (vorhanden) { r.dup = (vorhanden.fz.fin || '') === (r.fz.fin || '') ? 'schon im Archiv' : `Nr. ${r.nr} gibt es schon (${vorhanden.kunde.firma || vorhanden.kunde.name})`; }
+    else if (seen.has(key)) r.dup = 'doppelt in den Dateien';
+    seen.add(key);
+    r.an = !r.dup && !!r.nr;
+  }
+  impListe.sort((a, b) => (a.skip ? 1 : 0) - (b.skip ? 1 : 0) || String(a.datum || '').localeCompare(String(b.datum || '')));
+  renderImport(); $('impModal').classList.add('on');
+}
+function renderImport() {
+  const ok = impListe.filter(r => !r.skip), neu = ok.filter(r => r.an).length;
+  $('impInfo').innerHTML = `${impListe.length} PDF-Dateien gelesen: <b>${ok.length}</b> Rechnungen erkannt, davon <b>${neu}</b> zum Übernehmen markiert. ${impListe.length - ok.length ? impListe.length - ok.length + ' Dateien übersprungen (unten grau).' : ''} Deine Dateien werden dabei nicht verändert. Gelb = bitte kurz prüfen.`;
+  $('impTab').innerHTML = `<thead><tr><th></th><th>Nr.</th><th>Datum</th><th>Käufer</th><th>Land</th><th>Fahrzeug</th><th>Art</th><th style="text-align:right">Betrag</th><th>Hinweis</th></tr></thead><tbody>` +
+    impListe.map((r, i) => r.skip ? `<tr style="color:#999"><td></td><td colspan="7">${esc(r.pfad)}</td><td>${esc(r.grund || '')}</td></tr>`
+      : `<tr${r.warn.length ? ' style="background:#fef9c3"' : ''}><td><input type="checkbox" data-imp="${i}" ${r.an ? 'checked' : ''} ${r.nr ? '' : 'disabled'}></td><td><b>${esc(r.nr || '?')}</b></td><td>${r.datum ? RS.dateShort(r.datum) : '?'}</td>
+        <td>${esc(r.kunde.firma || r.kunde.name)}</td><td>${esc(r.kunde.land)}</td><td>${esc(r.fz.marke)} ${esc(r.fz.modell)}<br><span class="info">${esc(r.fz.fin)}</span></td>
+        <td>${esc(RS.TYPES[r.typ].kurz)}${r.storno ? '<br>' + (r.storno === 'storno' ? 'Storno' : 'Gutschrift') : ''}</td><td style="text-align:right">${r.brutto != null ? RS.eur(r.brutto) : '?'}</td>
+        <td class="info">${esc([r.dup, ...r.warn].filter(Boolean).join(', '))}<br>${esc(r.pfad)}</td></tr>`).join('') + '</tbody>';
+  $('impYes').textContent = `${neu} übernehmen`; $('impYes').disabled = !neu;
+}
+$('impTab').addEventListener('change', e => { const i = e.target.dataset.imp; if (i == null) return; impListe[i].an = e.target.checked; renderImport(); });
+$('impAlle').onchange = () => { impListe.forEach(r => { if (!r.skip && r.nr) r.an = $('impAlle').checked && !r.dup; }); renderImport(); };
+$('impNo').onclick = () => $('impModal').classList.remove('on');
+$('impYes').onclick = async () => {
+  const wahl = impListe.filter(r => !r.skip && r.an); if (!wahl.length) return;
+  $('impYes').disabled = true; $('impYes').textContent = 'Speichere …';
+  try {
+    if (dirHandle && await ensurePerm()) await connectShared();
+    for (const r of wahl) { const rec = alsRechnung(r); ARCHIV.push(rec); await storeInv(rec); }
+    sortArchiv(ARCHIV); $('impModal').classList.remove('on'); renderArchiv(); renderKunden();
+    if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; changed(true); }
+    toast(`${wahl.length} alte Rechnungen übernommen. Nächste Nummer: ${nextNr(RS.todayISO())}.`, 7000);
+  } catch (e) { console.error(e); ask('Import hat nicht geklappt:\n' + (e && e.message || e)); }
+};
+$('impBtn').onclick = importStart;
 
 const FR_LAENDER = ['Belgien', 'Frankreich', 'Luxemburg', 'Marokko', 'Algerien', 'Tunesien', 'Senegal', 'Libanon', 'Kamerun'];
 function autoSprache() {
