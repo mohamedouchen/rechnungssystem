@@ -247,6 +247,7 @@ nav button.on .todo{background:#fde047}
   <div class="bar" style="margin-bottom:10px">
     <button class="btn pri" id="save">Speichern (Word + PDF)</button>
     <button class="btn" id="druckBtn" title="Aktuelle Vorschau drucken">🖨 Drucken</button>
+    <button class="btn" id="mailBtn" title="Diese Rechnung als PDF per E-Mail an den Kunden">📧 Per Mail</button>
     <button class="btn" id="neuBtn">Neue leere Rechnung</button>
     <span class="folder" id="folderInfo"></span>
   </div>
@@ -331,6 +332,13 @@ nav button.on .todo{background:#fde047}
 <div style="max-height:60vh;overflow:auto;margin-top:8px"><table class="list" id="impTab"></table></div>
 <div class="bar" style="justify-content:space-between;margin-top:14px"><label class="chk"><input type="checkbox" id="impAlle" checked> alle markieren</label><span><button class="btn" id="impNo">Abbrechen</button> <button class="btn pri" id="impYes">Übernehmen</button></span></div></div></div>
 <input type="file" id="impFiles" accept="application/pdf,.pdf" multiple hidden>
+<div class="modal" id="mailModal"><div class="mbox" style="white-space:normal;max-width:620px"><h3 style="margin:0 0 8px" id="mlTitle">Rechnung per E-Mail</h3>
+<label>An<input id="mlTo" type="email" placeholder="E-Mail des Kunden"></label>
+<label style="margin-top:6px">Betreff<input id="mlSub"></label>
+<label style="margin-top:6px">Text<textarea id="mlBody" rows="8"></textarea></label>
+<div id="mlFiles" class="info" style="margin-top:6px"></div>
+<div class="bar" style="margin-top:12px;flex-wrap:wrap;gap:6px"><button class="btn pri" id="mlShare">📎 Mit Anhang senden</button><button class="btn" id="mlMailto">✉ Mail-Programm öffnen</button><button class="btn" id="mlDl">PDF herunterladen</button><span style="flex:1"></span><button class="btn" id="mlClose">Schließen</button></div>
+<div class="info" id="mlHint" style="margin-top:8px"></div></div></div>
 <div class="modal" id="result"><div class="mbox"><h3 style="margin:0 0 6px">Rechnung gespeichert</h3><div id="rtext" class="info"></div><div id="rfiles"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" id="rclose">Fertig</button></div></div></div>
 
 <script>/*PDFMAKE*/</script>
@@ -721,9 +729,24 @@ function download(name, blob) {
 }
 const pdfBlob = def => new Promise(res => pdfMake.createPdf(def).getBlob(res));
 
+const dateiBase = x => RS.fileBase(x) + (x.storno ? (x.storno.art === 'storno' ? ' Storno' : ' Gutschrift') : '');
+// Beim Bearbeiten: hat sich der Dateiname geändert (z. B. Modell oder Land), die alten Word/PDF-Dateien dieser Rechnung entfernen
+async function alteDateienWeg(alt, neu) {
+  const ob = dateiBase(alt); if (ob === dateiBase(neu)) return 0;   // gleicher Name: wird ohnehin überschrieben
+  const kb = RS.fileBase({ ...alt, nr: alt.nr + '-K' }) + ' Kaution';
+  const namen = [ob + '.docx', ob + '.pdf', kb + '.docx', kb + '.pdf'];
+  const y = (alt.datum || '').slice(0, 4); let weg = 0;
+  const orte = [];
+  for (const k of ['Word', 'PDF']) { if (extraDirs[k]) orte.push([extraDirs[k], []]); if (dirHandle) orte.push([dirHandle, [k, y]]); }
+  for (const [root, sub] of orte) {
+    try { let d = root; for (const x of sub) d = await d.getDirectoryHandle(x);
+      for (const n of namen) { try { await d.removeEntry(n); weg++; } catch { /* gibt es dort nicht */ } } } catch { /* Ordner fehlt */ }
+  }
+  return weg;
+}
 async function saveAll(theInv) {
   const m = RS.calc(theInv, S);
-  const base = RS.fileBase(theInv) + (theInv.storno ? (theInv.storno.art === 'storno' ? ' Storno' : ' Gutschrift') : '');
+  const base = dateiBase(theInv);
   const year = theInv.datum.slice(0, 4);
   const files = [];
   files.push(['Word', base + '.docx', await docx.Packer.toBlob(RS.buildInvoiceDocx(docx, m, S, ICONS, AGB))]);
@@ -783,6 +806,8 @@ async function onSave() {
     rec.summe = m.brutto; rec.kautionBetragC = m.kautionAn ? m.kautionBetrag : 0;
     rec.kaution.an = m.kautionAn;
     rec.kaution.frist = m.frist;
+    const alt = editingId ? ARCHIV.find(a => a.id === editingId) : null;
+    if (alt && !alt.importiert) await alteDateienWeg(alt, rec);
     const r = await saveAll(rec);
     const i = ARCHIV.findIndex(a => a.id === rec.id);
     if (i >= 0) { rec.kaution.status = ARCHIV[i].kaution.status; rec.kaution.erstattetAm = ARCHIV[i].kaution.erstattetAm; ARCHIV[i] = rec; } else ARCHIV.unshift(rec);
@@ -1028,6 +1053,7 @@ function renderArchiv() {
       ${a.importiert ? `<span class="pill p-keep" title="${esc(a.importiert.datei || '')}">importiert</span>` : `<button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>`}
       <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit gleichem Käufer">Kopie</button>
       ${a.importiert ? '' : `<button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>`}
+      <button class="btn sm" data-a="mail" data-id="${a.id}" title="Rechnung als PDF per E-Mail an den Kunden">📧 Mail</button>
       <button class="btn sm" data-a="nwadd" data-id="${a.id}" title="Foto der Papiere oder Ausfuhrnachweis ablegen">📎 Nachweis</button>
       <button class="btn sm" data-a="del" data-id="${a.id}" title="Nur für Testbelege">🗑</button>
       ${!a.storno && !a.storniertDurch && a.belegart !== 'pkv' ? `<button class="btn sm" data-a="storno" data-id="${a.id}">Storno</button>${a.belegart === 'vermittlung' ? '' : `<button class="btn sm" data-a="gs" data-id="${a.id}">Gutschrift</button>`}` : ''}
@@ -1044,6 +1070,7 @@ $('liste').onclick = async e => {
   if (b.dataset.a === 'open') openInv(a.id);
   if (b.dataset.a === 'copy') openInv(a.id, true);
   if (b.dataset.a === 'files') report(await saveAll(a));
+  if (b.dataset.a === 'mail') await mailDialog(a);
   if (b.dataset.a === 'back') await kautionErstatten(a);
   if (b.dataset.a === 'storno') await stornieren(a);
   if (b.dataset.a === 'gs') openGutschrift(a);
@@ -1280,6 +1307,46 @@ $('impYes').onclick = async () => {
   } catch (e) { console.error(e); ask('Import hat nicht geklappt:\n' + (e && e.message || e)); }
 };
 $('impBtn').onclick = importStart;
+
+/* ---------- Rechnung per E-Mail ---------- */
+let mlAnh = [];
+async function findeOriginal(name) {
+  const suche = async (dir, t) => { for await (const [n, h] of dir.entries()) { if (h.kind === 'file' && n === name) return h.getFile(); if (h.kind === 'directory' && t < 3) { const f = await suche(h, t + 1); if (f) return f; } } return null; };
+  for (const d of [extraDirs.PDF, dirHandle]) { if (!d) continue; try { if (await permOk(d)) { const f = await suche(d, 0); if (f) return f; } } catch { /* */ } }
+  return null;
+}
+async function mailDialog(a) {
+  const F = S.firma, m = RS.calc(a, S);
+  mlAnh = [];
+  if (a.importiert) { const f = await findeOriginal(a.importiert.datei); if (f) mlAnh.push(new File([f], f.name, { type: 'application/pdf' })); }
+  if (!mlAnh.length) {
+    mlAnh.push(new File([await pdfBlob(RS.buildInvoicePdf(m, S, ICONS, AGB))], dateiBase(a) + '.pdf', { type: 'application/pdf' }));
+    if (m.kautionAn) mlAnh.push(new File([await pdfBlob(RS.buildKautionPdf(m, S, ICONS))], RS.fileBase({ ...a, nr: m.kautionNr }) + ' Kaution.pdf', { type: 'application/pdf' }));
+  }
+  const art = a.belegart === 'pkv' ? 'den Kaufvertrag' : a.storno ? (a.storno.art === 'storno' ? 'die Stornorechnung' : 'die Gutschrift') : a.belegart === 'vermittlung' ? 'die Vermittlungsrechnung' : 'unsere Rechnung';
+  $('mlTitle').textContent = `Rechnung ${a.nr} per E-Mail`;
+  $('mlTo').value = a.kunde.email || '';
+  $('mlSub').value = `Rechnung ${a.nr} – ${F.name}`;
+  $('mlBody').value = `${a.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\nanbei erhalten Sie ${art} Nr. ${a.nr} vom ${RS.dateShort(a.datum)} für das Fahrzeug ${[a.fz.marke, a.fz.modell].filter(Boolean).join(' ')}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}.\n\nBei Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}${F.mobil ? ' · Mobil ' + F.mobil : ''}\n${F.email || ''}`;
+  $('mlFiles').textContent = 'Anhang: ' + mlAnh.map(f => f.name).join(', ');
+  const kannTeilen = !!(navigator.canShare && navigator.canShare({ files: mlAnh }));
+  $('mlShare').style.display = kannTeilen ? '' : 'none';
+  $('mlHint').textContent = kannTeilen ? '„Mit Anhang senden“ öffnet das Teilen-Fenster: dort Outlook oder Mail wählen, die PDF hängt schon dran. Die Empfänger-Adresse wird dafür kopiert, im Mail-Fenster bei „An“ mit Strg+V einfügen.'
+    : '„Mail-Programm öffnen“ füllt Empfänger, Betreff und Text aus. Die PDF dann aus deinem PDF-Ordner in die Mail ziehen oder vorher herunterladen.';
+  $('mailModal').classList.add('on');
+}
+$('mailBtn').onclick = () => mailDialog(JSON.parse(JSON.stringify(inv)));
+$('mlClose').onclick = () => $('mailModal').classList.remove('on');
+$('mlShare').onclick = async () => {
+  try { if ($('mlTo').value) await navigator.clipboard.writeText($('mlTo').value); } catch { /* egal */ }
+  try { await navigator.share({ files: mlAnh, title: $('mlSub').value, text: $('mlBody').value }); toast('Gesendet bzw. an das Mail-Programm übergeben.'); }
+  catch (e) { if (e.name !== 'AbortError') toast('Teilen nicht möglich: ' + e.message); }
+};
+$('mlMailto').onclick = () => {
+  const u = `mailto:${encodeURIComponent($('mlTo').value.trim())}?subject=${encodeURIComponent($('mlSub').value)}&body=${encodeURIComponent($('mlBody').value)}`;
+  const l = document.createElement('a'); l.href = u; l.click();
+};
+$('mlDl').onclick = () => mlAnh.forEach(f => download(f.name, f));
 
 const FR_LAENDER = ['Belgien', 'Frankreich', 'Luxemburg', 'Marokko', 'Algerien', 'Tunesien', 'Senegal', 'Libanon', 'Kamerun'];
 function autoSprache() {
