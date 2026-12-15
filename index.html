@@ -309,6 +309,16 @@ nav button.on .todo{background:#fde047}
     <label class="chk"><input type="checkbox" id="s_agb"> AGB als Seite 2 an jede Rechnung anhängen</label>
   </div>
   <div class="card">
+    <h2>E-Mail-Versand mit einem Klick</h2>
+    <p class="info">Rechnungen werden über dein Google-Konto verschickt, als Absender erscheint deine GMX-Adresse. Dein Passwort bleibt bei Google, das Rechnungssystem sieht es nie.</p>
+    <label style="margin-bottom:6px">Google Client-ID<input id="s_gClient" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
+    <div class="row">
+      <label class="c6">Absender<input id="s_absender" placeholder="Azm-rm@gmx.de"></label>
+      <label class="c6">Kopie jeder Mail an (BCC)<input id="s_bcc" placeholder="Azm-rm@gmx.de"></label>
+    </div>
+    <div class="bar"><button class="btn" id="gTest">Verbindung testen</button><span class="folder" id="gInfo"></span></div>
+  </div>
+  <div class="card">
     <h2>Datensicherung</h2>
     <p class="info">Mit verbundenem Ordner liegt alles schon in der Cloud. Zusätzlich kannst du hier eine Gesamtsicherung als eine Datei herunterladen.</p>
     <div class="info" style="margin-bottom:6px">Automatisch: einmal pro Woche eine Sicherung im Hauptordner unter Daten\Sicherungen (die letzten 12 werden behalten).</div>
@@ -337,7 +347,7 @@ nav button.on .todo{background:#fde047}
 <label style="margin-top:6px">Betreff<input id="mlSub"></label>
 <label style="margin-top:6px">Text<textarea id="mlBody" rows="8"></textarea></label>
 <div id="mlFiles" class="info" style="margin-top:6px"></div>
-<div class="bar" style="margin-top:12px;flex-wrap:wrap;gap:6px"><button class="btn pri" id="mlShare">📎 Mit Anhang senden</button><button class="btn" id="mlMailto">✉ Mail-Programm öffnen</button><button class="btn" id="mlDl">PDF herunterladen</button><span style="flex:1"></span><button class="btn" id="mlClose">Schließen</button></div>
+<div class="bar" style="margin-top:12px;flex-wrap:wrap;gap:6px"><button class="btn pri" id="mlSend">📤 Jetzt senden</button><button class="btn pri" id="mlShare">📎 Mit Anhang senden</button><button class="btn" id="mlMailto">✉ Mail-Programm öffnen</button><button class="btn" id="mlDl">PDF herunterladen</button><span style="flex:1"></span><button class="btn" id="mlClose">Schließen</button></div>
 <div class="info" id="mlHint" style="margin-top:8px"></div></div></div>
 <div class="modal" id="result"><div class="mbox"><h3 style="margin:0 0 6px">Rechnung gespeichert</h3><div id="rtext" class="info"></div><div id="rfiles"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" id="rclose">Fertig</button></div></div></div>
 
@@ -32647,11 +32657,13 @@ const FIRMA_LABELS = { name: 'Firmenname', strasse: 'Straße', plzort: 'PLZ, Ort
 function fillSettings() {
   $('firmaForm').innerHTML = Object.entries(FIRMA_LABELS).map(([k, l]) => `<label style="margin-bottom:6px">${l}<input data-f="${k}" value="${esc(S.firma[k])}"></label>`).join('');
   $('s_nextNr').value = S.nextNr; $('s_nrJahr').value = S.nrJahr; $('s_kautionProzent').value = S.kautionProzent; $('s_kautionFristTage').value = S.kautionFristTage; $('s_agb').checked = S.agbAnhaengen;
+  $('s_gClient').value = S.gClient || ''; $('s_absender').value = S.absender || S.firma.email || ''; $('s_bcc').value = S.bcc ?? (S.firma.email || '');
 }
 $('saveSettings').onclick = async () => {
   document.querySelectorAll('#firmaForm input').forEach(i => S.firma[i.dataset.f] = i.value.trim());
   S.nextNr = parseInt($('s_nextNr').value, 10) || 1; S.nrJahr = parseInt($('s_nrJahr').value, 10) || Number(RS.todayISO().slice(0, 4));
   S.kautionProzent = parseFloat($('s_kautionProzent').value) || 0; S.kautionFristTage = parseInt($('s_kautionFristTage').value, 10) || 60; S.agbAnhaengen = $('s_agb').checked;
+  S.gClient = $('s_gClient').value.trim(); S.absender = $('s_absender').value.trim(); S.bcc = $('s_bcc').value.trim();
   await storeSettings();
   if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; }
   changed(); toast(shared ? 'Einstellungen gespeichert, gilt für alle PCs.' : 'Einstellungen gespeichert.');
@@ -32879,12 +32891,62 @@ async function mailDialog(a) {
   $('mlBody').value = `${a.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\n${a.korrektur ? `anbei erhalten Sie die korrigierte Fassung unserer Rechnung Nr. ${a.nr} vom ${RS.dateShort(a.datum)}. Sie ersetzt die zuvor zugesandte Rechnung, bitte verwenden Sie nur noch diese.` : `anbei erhalten Sie ${art} Nr. ${a.nr} vom ${RS.dateShort(a.datum)} für das Fahrzeug ${[a.fz.marke, a.fz.modell].filter(Boolean).join(' ')}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}.`}\n\nBei Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}${F.mobil ? ' · Mobil ' + F.mobil : ''}\n${F.email || ''}`;
   $('mlFiles').textContent = 'Anhang: ' + mlAnh.map(f => f.name).join(', ');
   const kannTeilen = !!(navigator.canShare && navigator.canShare({ files: mlAnh }));
-  $('mlShare').style.display = kannTeilen ? '' : 'none';
+  const gmail = !!S.gClient;
+  $('mlSend').style.display = gmail ? '' : 'none';
+  $('mlShare').style.display = kannTeilen ? '' : 'none'; $('mlShare').classList.toggle('pri', !gmail);
   $('mlHint').textContent = kannTeilen ? '„Mit Anhang senden“ öffnet das Teilen-Fenster: dort Outlook oder Mail wählen, die PDF hängt schon dran. Die Empfänger-Adresse wird dafür kopiert, im Mail-Fenster bei „An“ mit Strg+V einfügen.'
     : '„Mail-Programm öffnen“ füllt Empfänger, Betreff und Text aus. Die PDF dann aus deinem PDF-Ordner in die Mail ziehen oder vorher herunterladen.';
   $('mailModal').classList.add('on');
 }
 $('mailBtn').onclick = () => mailDialog(JSON.parse(JSON.stringify({ ...inv, id: editingId || inv.id })));
+/* Versand über Gmail-API (Google-Anmeldung, nur Recht „Mails senden“) */
+let gToken = null, gTokenBis = 0;
+function ladeGis() { return window.google && google.accounts ? Promise.resolve() : ladeScript('https://accounts.google.com/gsi/client'); }
+async function holeToken() {
+  if (gToken && Date.now() < gTokenBis) return gToken;
+  await ladeGis();
+  return new Promise((res, rej) => {
+    const c = google.accounts.oauth2.initTokenClient({ client_id: S.gClient, scope: 'https://www.googleapis.com/auth/gmail.send',
+      callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); gToken = r.access_token; gTokenBis = Date.now() + (Number(r.expires_in) - 60) * 1000; res(gToken); },
+      error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? 'Anmeldefenster geschlossen' : (e && e.message) || 'Anmeldung fehlgeschlagen')) });
+    c.requestAccessToken({ prompt: gToken ? '' : (LS.get('rs_gOk', false) ? '' : 'consent') });
+  });
+}
+const b64 = buf => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+const b64utf8 = t => b64(new TextEncoder().encode(t));
+const hdr = t => /^[\x20-\x7e]*$/.test(t) ? t : '=?UTF-8?B?' + b64utf8(t) + '?=';
+const zeilen76 = t => t.replace(/.{1,76}/g, '$&\r\n');
+async function baueMime({ from, to, bcc, subject, text, files }) {
+  const bd = 'rs' + Math.random().toString(36).slice(2);
+  let m = `From: ${from}\r\nTo: ${to}\r\n${bcc ? 'Bcc: ' + bcc + '\r\n' : ''}Subject: ${hdr(subject)}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="${bd}"\r\n\r\n`;
+  m += `--${bd}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${zeilen76(b64utf8(text))}`;
+  for (const f of files) m += `--${bd}\r\nContent-Type: ${f.type || 'application/pdf'}; name="${hdr(f.name)}"\r\nContent-Disposition: attachment; filename="${hdr(f.name)}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${zeilen76(b64(await f.arrayBuffer()))}`;
+  return m + `--${bd}--\r\n`;
+}
+async function gmailSenden(mail) {
+  const tok = await holeToken();
+  const raw = b64utf8(await baueMime(mail)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); if (r.status === 401) gToken = null; throw new Error((e.error && e.error.message) || 'HTTP ' + r.status); }
+  LS.set('rs_gOk', true);
+  return r.json();
+}
+$('mlSend').onclick = async () => {
+  const to = $('mlTo').value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast('Bitte eine gültige E-Mail-Adresse bei „An“ eintragen.'); $('mlTo').focus(); return; }
+  const btn = $('mlSend'); btn.disabled = true; btn.textContent = 'Sende …';
+  try {
+    await gmailSenden({ from: S.absender || S.firma.email, to, bcc: S.bcc, subject: $('mlSub').value, text: $('mlBody').value, files: mlAnh });
+    await alsVersendetMerken(); $('mailModal').classList.remove('on');
+    toast(`✓ Rechnung an ${to} gesendet${S.bcc ? ', Kopie an ' + S.bcc : ''}.`, 6000);
+  } catch (e) { console.error(e); ask('Senden hat nicht geklappt:\n' + e.message + '\n\nPrüfe unter Einstellungen die Google-Verbindung.'); }
+  finally { btn.disabled = false; btn.textContent = '📤 Jetzt senden'; }
+};
+$('gTest').onclick = async () => {
+  S.gClient = $('s_gClient').value.trim(); if (!S.gClient) { toast('Erst die Google Client-ID eintragen.'); return; }
+  try { await holeToken(); LS.set('rs_gOk', true); $('saveSettings').click(); $('gInfo').textContent = '✓ Verbunden und gespeichert. Du kannst jetzt mit einem Klick senden.'; }
+  catch (e) { $('gInfo').textContent = '✗ ' + e.message; }
+};
 $('mlClose').onclick = () => $('mailModal').classList.remove('on');
 $('mlShare').onclick = async () => {
   try { if ($('mlTo').value) await navigator.clipboard.writeText($('mlTo').value); } catch { /* egal */ }
@@ -32968,7 +33030,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1797361436111';
+const BUILD = '1797361851880';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
