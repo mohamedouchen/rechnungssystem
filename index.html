@@ -32936,7 +32936,7 @@ $('mlSend').onclick = async () => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast('Bitte eine gültige E-Mail-Adresse bei „An“ eintragen.'); $('mlTo').focus(); return; }
   const btn = $('mlSend'); btn.disabled = true; btn.textContent = 'Sende …';
   try {
-    await gmailSenden({ from: S.absender || S.firma.email, to, bcc: S.bcc, subject: $('mlSub').value, text: $('mlBody').value, files: mlAnh });
+    await gmailSenden({ from: `${hdr(S.firma.name || 'Automobilzentrum Rhein-Main')} <${S.absender || S.firma.email}>`, to, bcc: S.bcc, subject: $('mlSub').value, text: $('mlBody').value, files: mlAnh });
     await alsVersendetMerken(); $('mailModal').classList.remove('on');
     toast(`✓ Rechnung an ${to} gesendet${S.bcc ? ', Kopie an ' + S.bcc : ''}.`, 6000);
   } catch (e) { console.error(e); ask('Senden hat nicht geklappt:\n' + e.message + '\n\nPrüfe unter Einstellungen die Google-Verbindung.'); }
@@ -33030,7 +33030,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1797361851880';
+const BUILD = '1797369499212';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
