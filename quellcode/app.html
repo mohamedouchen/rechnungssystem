@@ -618,7 +618,13 @@ async function dataDirs() {
   const d = await dirHandle.getDirectoryHandle('Daten', { create: true });
   return { d, r: await d.getDirectoryHandle('Rechnungen', { create: true }) };
 }
-const sortArchiv = l => l.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (parseInt(b.nr, 10) || 0) - (parseInt(a.nr, 10) || 0));
+// Sortierung nach Rechnungsnummer (Jahr, dann laufende Nr.), neueste oben. „168-26“ und „101-2024“ werden beide erkannt.
+function nrKey(a) {
+  const m = String(a.nr || '').match(/(\d+)\s*-\s*(\d{2,4})\s*$/);
+  const y = m ? (m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])) : Number((a.datum || '0').slice(0, 4));
+  return [y, m ? Number(m[1]) : -1];
+}
+const sortArchiv = l => l.sort((a, b) => { const [ya, na] = nrKey(a), [yb, nb] = nrKey(b); return yb - ya || nb - na || (b.datum || '').localeCompare(a.datum || ''); });
 // Liest Einstellungen + alle Rechnungen (je eine Datei pro Rechnung, damit sich PCs nicht gegenseitig überschreiben)
 async function connectShared() {
   const { d, r } = await dataDirs();
