@@ -310,13 +310,13 @@ nav button.on .todo{background:#fde047}
   </div>
   <div class="card">
     <h2>E-Mail-Versand mit einem Klick</h2>
-    <p class="info">Rechnungen werden über dein Google-Konto verschickt, als Absender erscheint deine GMX-Adresse. Dein Passwort bleibt bei Google, das Rechnungssystem sieht es nie.</p>
+    <p class="info">Rechnungen werden über dein Google-Konto verschickt, als Absender erscheint deine GMX-Adresse. Dein Passwort bleibt bei Google, das Rechnungssystem sieht es nie. Wichtig: Beim Verbinden das Google-Konto wählen, in dem die GMX-Adresse unter „Senden als“ eingetragen ist. Zum Wechseln einfach nochmal „Verbindung testen“ drücken.</p>
     <label style="margin-bottom:6px">Google Client-ID<input id="s_gClient" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
     <div class="row">
       <label class="c6">Absender<input id="s_absender" placeholder="Azm-rm@gmx.de"></label>
       <label class="c6">Kopie jeder Mail an (BCC)<input id="s_bcc" placeholder="Azm-rm@gmx.de"></label>
     </div>
-    <div class="bar"><button class="btn" id="gTest">Verbindung testen</button><span class="folder" id="gInfo"></span></div>
+    <div class="bar"><button class="btn" id="gTest">Verbindung testen / Konto wählen</button><span class="folder" id="gInfo"></span></div>
   </div>
   <div class="card">
     <h2>Datensicherung</h2>
@@ -32902,14 +32902,15 @@ $('mailBtn').onclick = () => mailDialog(JSON.parse(JSON.stringify({ ...inv, id: 
 /* Versand über Gmail-API (Google-Anmeldung, nur Recht „Mails senden“) */
 let gToken = null, gTokenBis = 0;
 function ladeGis() { return window.google && google.accounts ? Promise.resolve() : ladeScript('https://accounts.google.com/gsi/client'); }
-async function holeToken() {
+async function holeToken(neu) {
+  if (neu) gToken = null;
   if (gToken && Date.now() < gTokenBis) return gToken;
   await ladeGis();
   return new Promise((res, rej) => {
     const c = google.accounts.oauth2.initTokenClient({ client_id: S.gClient, scope: 'https://www.googleapis.com/auth/gmail.send',
       callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); gToken = r.access_token; gTokenBis = Date.now() + (Number(r.expires_in) - 60) * 1000; res(gToken); },
       error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? 'Anmeldefenster geschlossen' : (e && e.message) || 'Anmeldung fehlgeschlagen')) });
-    c.requestAccessToken({ prompt: gToken ? '' : (LS.get('rs_gOk', false) ? '' : 'consent') });
+    c.requestAccessToken({ prompt: neu ? 'select_account consent' : (LS.get('rs_gOk', false) ? '' : 'consent') });
   });
 }
 const b64 = buf => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -32944,7 +32945,7 @@ $('mlSend').onclick = async () => {
 };
 $('gTest').onclick = async () => {
   S.gClient = $('s_gClient').value.trim(); if (!S.gClient) { toast('Erst die Google Client-ID eintragen.'); return; }
-  try { await holeToken(); LS.set('rs_gOk', true); $('saveSettings').click(); $('gInfo').textContent = '✓ Verbunden und gespeichert. Du kannst jetzt mit einem Klick senden.'; }
+  try { await holeToken(true); LS.set('rs_gOk', true); $('saveSettings').click(); $('gInfo').textContent = '✓ Verbunden und gespeichert. Du kannst jetzt mit einem Klick senden.'; }
   catch (e) { $('gInfo').textContent = '✗ ' + e.message; }
 };
 $('mlClose').onclick = () => $('mailModal').classList.remove('on');
@@ -33030,7 +33031,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1797369499212';
+const BUILD = '1797369838815';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
