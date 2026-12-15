@@ -846,6 +846,13 @@ async function nachweisOeffnen(a, i) {
 $('nwFile').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length && nwTarget) await nachweisHinzu(nwTarget, f); };
 
 async function loeschen(a) {
+  if (a.importiert) {   // alte, importierte Rechnung: nur den Archiv-Eintrag entfernen, die Original-Dateien NIE anfassen
+    if (!(await ask(`Importierte Rechnung ${a.nr} aus dem Archiv entfernen?\n\nDeine Original-Datei (${a.importiert.datei || 'PDF'}) bleibt unverändert.`))) return;
+    if (shared) { try { const { r } = await dataDirs(); await r.removeEntry(a.id + '.json'); } catch { /* schon weg */ } }
+    ARCHIV = ARCHIV.filter(x => x.id !== a.id);
+    if (!shared) LS.set('rs_archiv', ARCHIV.filter(x => !x.demo));
+    renderArchiv(); renderKunden(); toast(`Eintrag ${a.nr} entfernt. Die Original-Datei ist unverändert.`); return;
+  }
   if (!(await ask(`Beleg ${a.nr} (${a.kunde.firma || a.kunde.name || 'ohne Namen'}) endgültig löschen?\n\nNur für Testbelege! Echte Rechnungen dürfen nicht gelöscht werden, dafür gibt es „Storno“.\n\nWord-, PDF- und Nachweis-Dateien dieses Belegs werden ebenfalls gelöscht.`))) return;
   const nr = a.nr, year = a.datum.slice(0, 4);
   const passt = n => n.startsWith(nr + ' ') || n.startsWith(nr + '-K') || n.startsWith(nr + '.');
