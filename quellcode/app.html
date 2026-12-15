@@ -259,6 +259,7 @@ nav button.on .todo{background:#fde047}
 <!-- ============ ARCHIV ============ -->
 <section id="v-archiv" class="view">
   <div class="kpi" id="kpi"></div>
+  <div id="luecken"></div>
   <div class="card">
     <h2>Liste für den Steuerberater</h2>
     <div class="bar">
@@ -979,8 +980,31 @@ function kautionPill(a) {
   const late = a.kaution.frist && a.kaution.frist < RS.todayISO();
   return `<span class="pill ${late ? 'p-late' : 'p-open'}">${RS.eur(a.kautionBetragC || 0)} offen · Frist ${RS.dateShort(a.kaution.frist)}</span>`;
 }
+// Lückenprüfung: fehlende und doppelte Rechnungsnummern je Jahr
+function renderLuecken() {
+  const jahre = {};
+  for (const a of ARCHIV) {
+    if (a.demo || a.belegart === 'pkv') continue;
+    const m = String(a.nr || '').match(/^(\d+)-(\d{2}|\d{4})$/); if (!m) continue;
+    const y = m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2]);
+    (jahre[y] = jahre[y] || []).push(Number(m[1]));
+  }
+  const zeilen = [];
+  for (const y of Object.keys(jahre).sort((a, b) => b - a)) {
+    const nrs = jahre[y], set = new Set(nrs), max = Math.max(...nrs), fehlt = [];
+    for (let n = 1; n <= max; n++) if (!set.has(n)) fehlt.push(n);
+    const cnt = {}; nrs.forEach(n => cnt[n] = (cnt[n] || 0) + 1);
+    const dop = Object.keys(cnt).filter(n => cnt[n] > 1).map(Number).sort((a, b) => a - b);
+    // zusammenhängende Lücken als Bereich zeigen (z. B. 12–15)
+    const ber = []; for (const n of fehlt) { const l = ber[ber.length - 1]; if (l && n === l[1] + 1) l[1] = n; else ber.push([n, n]); }
+    const tb = ber.map(([a, b]) => a === b ? a : `${a}–${b}`); const txt = tb.slice(0, 40).join(', ') + (tb.length > 40 ? ' …' : '');
+    zeilen.push(`<div><b>${y}:</b> Nr. 1 bis ${max}, ${set.size} vorhanden. ` + (fehlt.length ? `<span style="color:#b91c1c">Es fehlen ${fehlt.length}: ${txt}</span>` : '<span style="color:#15803d">✓ keine Lücken</span>')
+      + (dop.length ? ` · <span style="color:#b91c1c">doppelt: ${dop.join(', ')}</span>` : '') + '</div>');
+  }
+  $('luecken').innerHTML = zeilen.length ? `<div class="card" style="padding:10px 14px;margin-bottom:12px;font-size:13px"><b>Nummern-Prüfung</b>${zeilen.join('')}</div>` : '';
+}
 function renderArchiv() {
-  renderTodoBadges();
+  renderTodoBadges(); renderLuecken();
   const q = $('such').value.trim().toLowerCase(), nurOffen = $('nurOffen').checked;
   const rows = ARCHIV.filter(a => {
     if (nurOffen && !(a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen')) return false;
@@ -1345,6 +1369,7 @@ pruefeUpdate(); setInterval(pruefeUpdate, 30 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pruefeUpdate(); });
 
 (function init() {
+  sortArchiv(ARCHIV);
   const e = LS.get('rs_entwurf', null);
   if (e && e.inv) { inv = e.inv; editingId = e.editingId || null; if (!editingId && inv.datumAuto !== false) { const d = RS.todayISO(); inv.datum = d; inv.lieferdatum = d; } if (!editingId && e.inv.nrAuto !== false) inv.nr = nextNr(inv.datum, inv.belegart); }
   else inv = blankInv();
