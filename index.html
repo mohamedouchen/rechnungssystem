@@ -240,6 +240,7 @@ nav button.on .todo{background:#fde047}
 </div>
 
 <div class="preview">
+  <div id="updBanner"></div>
   <div id="connectBanner"></div>
   <div id="todoBanner"></div>
   <div id="warnbox"></div>
@@ -32845,6 +32846,23 @@ function demoAn() {
   toast('Zwei Beispiel-Rechnungen eingeblendet. Tipp auf das gelbe „! offen“. Sie werden nicht gespeichert.', 6000);
 }
 $('demoBtn').onclick = demoAn;
+
+/* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
+const BUILD = '1797330768036';
+async function pruefeUpdate() {
+  if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
+  try {
+    const v = (await (await fetch('version.txt?' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (v && v !== BUILD) {
+      await fetch(location.pathname, { cache: 'reload' });   // Zwischenspeicher mit neuer Version füllen
+      const schon = sessionStorage.getItem('rs_upd') === v;   // höchstens einmal pro Version automatisch neu laden
+      if (!schon && !document.querySelector('.modal.on') && !document.activeElement.matches('input,textarea,select')) { sessionStorage.setItem('rs_upd', v); location.reload(); }
+      else { $('updBanner').innerHTML = '<div class="warn" style="background:#dbeafe;border-color:#93c5fd;color:#1e3a8a">Neue Version verfügbar. <button class="btn sm pri" onclick="location.reload()">Jetzt aktualisieren</button></div>'; }
+    }
+  } catch { /* offline */ }
+}
+pruefeUpdate(); setInterval(pruefeUpdate, 30 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pruefeUpdate(); });
 
 (function init() {
   const e = LS.get('rs_entwurf', null);
