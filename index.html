@@ -32711,8 +32711,12 @@ function alsRechnung(r) {
 async function importStart() {
   let files = [];
   if (fsSupported && !isMobile) {
-    let dir; try { dir = await window.showDirectoryPicker({ id: 'altrechnungen', mode: 'read' }); } catch (e) { return; }
-    toast('Suche PDF-Dateien …'); files = await sammlePdfs(dir);
+    // automatisch den eingestellten PDF-Ordner nehmen (z. B. „Q1 PDF-Rechnung“); Word-Dateien sind dieselben Rechnungen
+    let dir = null;
+    try { if (extraDirs.PDF && await permOk(extraDirs.PDF)) dir = extraDirs.PDF; } catch { dir = null; }
+    if (!dir && dirHandle && (shared || await ensurePerm())) { try { dir = await dirHandle.getDirectoryHandle('PDF'); } catch { dir = null; } }
+    if (!dir) { try { dir = await window.showDirectoryPicker({ id: 'altrechnungen', mode: 'read' }); } catch (e) { return; } }
+    toast(`Lese alte Rechnungen aus „${dir.name}“ …`); files = await sammlePdfs(dir);
   } else { $('impFiles').value = ''; $('impFiles').click(); return; }
   await importLesen(files);
 }
