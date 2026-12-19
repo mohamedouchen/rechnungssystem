@@ -176,7 +176,7 @@ nav button.on .todo{background:#fde047}
     <div class="row">
       <label class="c4">Marke<input id="fz_marke"></label>
       <label class="c4">Modell<input id="fz_modell"></label>
-      <label class="c4" id="kmBox">Kilometerstand<input id="fz_km" placeholder="96.554"></label>
+      <label class="c4" id="kmBox">Kilometerstand (optional)<input id="fz_km" placeholder="96.554"></label>
     </div>
     <div class="row" id="finRow">
       <label class="c6">Fahrgestellnummer (FIN)<input id="fz_fin" style="text-transform:uppercase"></label>
@@ -466,7 +466,7 @@ function renderToggles() {
   const sh = (id, on) => { $(id).style.display = on ? '' : 'none'; };
   sh('typeCard', !P && !E); sh('vkCard', V || P); sh('provBox', V); sh('pkvBox', P); sh('texteCard', !P); sh('spracheRow', !P);
   sh('extras', !P); sh('addExtra', !P); sh('unfallChk', !P && !E);
-  sh('kmBox', !E); sh('finRow', !E); sh('ausstRow', !E); sh('ustidBox', !E);
+  sh('finRow', !E); sh('ausstRow', !E); sh('ustidBox', !E);
   $('kundeH').textContent = E ? 'Eigentümer des Fahrzeugs (Rechnungsempfänger)' : 'Käufer';
   const vOpt = $('zahlart').querySelector('option[value=verrechnet]'); vOpt.hidden = !E; vOpt.disabled = !E;
   sh('save', !P); sh('folderInfo', !P); $('nr').parentElement.style.display = P ? 'none' : '';

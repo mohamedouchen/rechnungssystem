@@ -382,7 +382,7 @@ function calcProvision(inv, S) {
   const art = inv.storno && inv.storno.art === 'storno' ? 'storno' : null, sg = art ? -1 : 1;
   const fzTxt = [inv.fz.marke, inv.fz.modell].filter(Boolean).join(' ');
   const rows = [['Leistung:', G.on ? `Provisionspauschale / ${X({ fr: 'Commission forfaitaire', en: 'Flat-rate commission' })}` : 'Provisionspauschale für die Vermittlung des Fahrzeugverkaufs'],
-    ['Marke:', inv.fz.marke], ['Modell:', inv.fz.modell]].filter(r => r[1]);
+    ['Marke:', inv.fz.marke], ['Modell:', inv.fz.modell], ['Kilometerstand:', inv.fz.km ? inv.fz.km + ' km' : '']].filter(r => r[1]);
   const pos = [{ rows, betrag: sg * cents(inv.fz.preis) }];
   (inv.extras || []).forEach(e => { if (e.bez || e.betrag) pos.push({ rows: [[e.bez || '', '']], betrag: sg * cents(e.betrag), single: true }); });
   const sum = pos.reduce((a, p) => a + p.betrag, 0);

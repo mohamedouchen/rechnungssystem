@@ -176,7 +176,7 @@ nav button.on .todo{background:#fde047}
     <div class="row">
       <label class="c4">Marke<input id="fz_marke"></label>
       <label class="c4">Modell<input id="fz_modell"></label>
-      <label class="c4" id="kmBox">Kilometerstand<input id="fz_km" placeholder="96.554"></label>
+      <label class="c4" id="kmBox">Kilometerstand (optional)<input id="fz_km" placeholder="96.554"></label>
     </div>
     <div class="row" id="finRow">
       <label class="c6">Fahrgestellnummer (FIN)<input id="fz_fin" style="text-transform:uppercase"></label>
@@ -31153,7 +31153,7 @@ function calcProvision(inv, S) {
   const art = inv.storno && inv.storno.art === 'storno' ? 'storno' : null, sg = art ? -1 : 1;
   const fzTxt = [inv.fz.marke, inv.fz.modell].filter(Boolean).join(' ');
   const rows = [['Leistung:', G.on ? `Provisionspauschale / ${X({ fr: 'Commission forfaitaire', en: 'Flat-rate commission' })}` : 'Provisionspauschale für die Vermittlung des Fahrzeugverkaufs'],
-    ['Marke:', inv.fz.marke], ['Modell:', inv.fz.modell]].filter(r => r[1]);
+    ['Marke:', inv.fz.marke], ['Modell:', inv.fz.modell], ['Kilometerstand:', inv.fz.km ? inv.fz.km + ' km' : '']].filter(r => r[1]);
   const pos = [{ rows, betrag: sg * cents(inv.fz.preis) }];
   (inv.extras || []).forEach(e => { if (e.bez || e.betrag) pos.push({ rows: [[e.bez || '', '']], betrag: sg * cents(e.betrag), single: true }); });
   const sum = pos.reduce((a, p) => a + p.betrag, 0);
@@ -32047,7 +32047,7 @@ function renderToggles() {
   const sh = (id, on) => { $(id).style.display = on ? '' : 'none'; };
   sh('typeCard', !P && !E); sh('vkCard', V || P); sh('provBox', V); sh('pkvBox', P); sh('texteCard', !P); sh('spracheRow', !P);
   sh('extras', !P); sh('addExtra', !P); sh('unfallChk', !P && !E);
-  sh('kmBox', !E); sh('finRow', !E); sh('ausstRow', !E); sh('ustidBox', !E);
+  sh('finRow', !E); sh('ausstRow', !E); sh('ustidBox', !E);
   $('kundeH').textContent = E ? 'Eigentümer des Fahrzeugs (Rechnungsempfänger)' : 'Käufer';
   const vOpt = $('zahlart').querySelector('option[value=verrechnet]'); vOpt.hidden = !E; vOpt.disabled = !E;
   sh('save', !P); sh('folderInfo', !P); $('nr').parentElement.style.display = P ? 'none' : '';
@@ -33101,7 +33101,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1797667250270';
+const BUILD = '1797667762261';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
