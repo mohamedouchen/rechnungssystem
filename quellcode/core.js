@@ -89,7 +89,7 @@ function monthsBetween(ezStr, refIso) {
 }
 
 function fileBase(inv) {
-  const parts = [inv.nr, inv.fz.marke, inv.fz.modell, inv.belegart === 'pkv' ? 'Privatkaufvertrag' : (inv.kunde.land || 'Deutschland'), inv.belegart === 'vermittlung' ? 'Vermittlung' : ''];
+  const parts = [inv.nr, inv.fz.marke, inv.fz.modell, inv.belegart === 'pkv' ? 'Privatkaufvertrag' : (inv.kunde.land || 'Deutschland'), inv.belegart === 'vermittlung' ? 'Vermittlung' : inv.belegart === 'provision' ? 'Provision' : ''];
   return parts.filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
 }
 
@@ -120,7 +120,8 @@ const LBL = {
   'Kaufpreis Fahrzeug (für den Verkäufer)': ['Prix du véhicule (pour le vendeur)', 'Vehicle price (on behalf of seller)'],
   'Vermittlungsprovision netto': ['Commission de courtage HT', 'Brokerage commission net'], 'zzgl. 19 % USt auf Provision': ['TVA 19 % sur commission', 'VAT 19 % on commission'],
   'USt 0 % (Reverse Charge)': ['TVA 0 % (autoliquidation)', 'VAT 0 % (reverse charge)'], 'USt 0 % (nicht steuerbar)': ['TVA 0 % (hors champ)', 'VAT 0 % (not taxable)'],
-  'Vermittlungsprovision': ['Commission de courtage', 'Brokerage commission'], 'Kaution gesamt': ['Caution totale', 'Total deposit'], 'Verkäufer': ['Vendeur', 'Seller'], 'Käufer': ['Acheteur', 'Buyer']
+  'Vermittlungsprovision': ['Commission de courtage', 'Brokerage commission'], 'Kaution gesamt': ['Caution totale', 'Total deposit'], 'Verkäufer': ['Vendeur', 'Seller'], 'Käufer': ['Acheteur', 'Buyer'],
+  'Leistung:': ['Prestation :', 'Service:'], 'Leistungsdatum:': ['Date de prestation :', 'Date of service:']
 };
 const LI = { fr: 0, en: 1 };
 function mkLang(lang) {
@@ -139,6 +140,7 @@ function mkLang(lang) {
 function calc(inv, S) {
   if (inv.belegart === 'vermittlung') return calcVermittlung(inv, S);
   if (inv.belegart === 'pkv') return calcPkv(inv, S);
+  if (inv.belegart === 'provision') return calcProvision(inv, S);
   const T = TYPES[inv.typ];
   const F = S.firma;
   const land = inv.kunde.land || 'Deutschland';
@@ -371,6 +373,52 @@ function calcVermittlung(inv, S) {
     kautionAn: false, kautionBetrag: 0, kautionNr: inv.nr + '-K', warn, items, frist: null, provMode: hasProv ? provMode : 'none' };
 }
 
+/* ---------- Provisionsrechnung an den Eigentümer (Vermittlungsprovision) ---------- */
+function calcProvision(inv, S) {
+  const F = S.firma, T = TYPES.inland19;
+  const land = inv.kunde.land || 'Deutschland';
+  const G = mkLang(inv.sprache || 'de'), X = G.X;
+  const warn = [];
+  const art = inv.storno && inv.storno.art === 'storno' ? 'storno' : null, sg = art ? -1 : 1;
+  const fzTxt = [inv.fz.marke, inv.fz.modell].filter(Boolean).join(' ');
+  const rows = [['Leistung:', G.on ? `Provisionspauschale / ${X({ fr: 'Commission forfaitaire', en: 'Flat-rate commission' })}` : 'Provisionspauschale für die Vermittlung des Fahrzeugverkaufs'],
+    ['Marke:', inv.fz.marke], ['Modell:', inv.fz.modell]].filter(r => r[1]);
+  const pos = [{ rows, betrag: sg * cents(inv.fz.preis) }];
+  (inv.extras || []).forEach(e => { if (e.bez || e.betrag) pos.push({ rows: [[e.bez || '', '']], betrag: sg * cents(e.betrag), single: true }); });
+  const sum = pos.reduce((a, p) => a + p.betrag, 0);
+  let netto, ust, brutto;
+  if (inv.preisModus === 'netto') { pos.forEach(p => { p.netto = p.betrag; }); netto = sum; ust = Math.round(netto * 0.19); brutto = netto + ust; }
+  else { pos.forEach(p => { p.netto = Math.round(p.betrag / 1.19); }); brutto = sum; netto = Math.round(brutto / 1.19); ust = brutto - netto; }
+  const totals = [[G.L('Netto'), eur(netto)], [G.L('zzgl. 19 % USt'), eur(ust)], [G.L('Brutto'), eur(brutto), true]];
+  const anz = art ? 0 : cents(inv.anzahlung);
+  if (anz) totals.push([G.L('abzgl. Anzahlung'), '− ' + eur(anz)], [G.L('Restbetrag'), eur(brutto - anz), true]);
+
+  const items = [], ov = inv.texte || {};
+  const LABELS = { storno: 'Bezug', anrede: 'Anrede', intro: 'Einleitung', bemerkung: 'Eigene Bemerkung', zahlung: 'Zahlungsbedingung', gruss: 'Schlusssatz' };
+  const add = (k, t, xo, fixed) => { const has = !fixed && typeof ov[k] === 'string'; const changed = has && ov[k] !== t; items.push({ k, label: LABELS[k], std: t, t: has ? ov[k] : t, x: changed ? null : X(xo || {}), changed, fixed: !!fixed }); };
+  add('anrede', inv.kunde.anrede || 'Sehr geehrte Damen und Herren,', { fr: 'Madame, Monsieur,', en: 'Dear Sir or Madam,' });
+  if (art) {
+    add('storno', `Stornorechnung zu Rechnung Nr. ${inv.storno.zuNr} vom ${dateShort(inv.storno.zuDatum)}. Die ursprüngliche Rechnung wird hiermit vollständig storniert.`,
+      { fr: `Annulation de la facture n° ${inv.storno.zuNr} du ${dateShort(inv.storno.zuDatum)}. La facture initiale est annulée dans son intégralité.`, en: `Cancellation of invoice no. ${inv.storno.zuNr} dated ${dateShort(inv.storno.zuDatum)}. The original invoice is hereby cancelled in full.` });
+    add('intro', 'hiermit stornieren wir folgende Rechnung:', { fr: 'nous annulons par la présente la facture suivante :', en: 'we hereby cancel the following invoice:' });
+  } else add('intro', `für die Vermittlung des Verkaufs Ihres Fahrzeugs${fzTxt ? ' ' + fzTxt : ''} berechnen wir Ihnen vereinbarungsgemäß folgende Provisionspauschale:`,
+    { fr: `pour l’intermédiation de la vente de votre véhicule${fzTxt ? ' ' + fzTxt : ''}, nous vous facturons comme convenu la commission forfaitaire suivante :`, en: `for brokering the sale of your vehicle${fzTxt ? ' ' + fzTxt : ''} we invoice you the agreed flat-rate commission as follows:` });
+  if (inv.bemerkung) add('bemerkung', inv.bemerkung, null, true);
+  const za = inv.zahlart || 'ueberweisung';
+  add('zahlung', { ueberweisung: 'Zahlungsbedingungen: Zahlung sofort nach Rechnungseingang ohne Abzüge auf das unten genannte Konto.', verrechnet: 'Der Rechnungsbetrag wird mit dem an Sie weitergeleiteten Kaufpreis verrechnet.', bar: 'Der Rechnungsbetrag wurde in bar erhalten.', karte: 'Der Rechnungsbetrag wurde per Karte (EC- bzw. Kreditkarte) bezahlt.', bezahlt: 'Der Rechnungsbetrag wurde vollständig bezahlt.' }[za],
+    { ueberweisung: { fr: 'Conditions de paiement : paiement immédiat à réception de la facture, sans déduction, sur le compte indiqué ci-dessous.', en: 'Payment terms: payable immediately upon receipt of invoice without deduction to the account below.' }, verrechnet: { fr: 'Le montant de la facture est déduit du prix de vente qui vous est reversé.', en: 'The invoice amount is offset against the purchase price passed on to you.' }, bar: { fr: 'Le montant de la facture a été reçu en espèces.', en: 'The invoice amount has been received in cash.' }, karte: { fr: 'Le montant de la facture a été réglé par carte bancaire.', en: 'The invoice amount has been paid by card.' }, bezahlt: { fr: 'Le montant de la facture a été intégralement payé.', en: 'The invoice amount has been paid in full.' } }[za]);
+  add('gruss', 'Vielen Dank für Ihr Vertrauen. Bei Rückfragen stehen wir selbstverständlich jederzeit gerne zur Verfügung.\nMit freundlichen Grüßen', { fr: 'Merci de votre confiance. Nous restons à votre disposition pour toute question.\nVeuillez agréer nos salutations distinguées.', en: 'Thank you for your trust. Please do not hesitate to contact us if you have any questions.\nKind regards' });
+  const get = k => items.find(i => i.k === k) || { t: '', x: null };
+  const texte = items.filter(i => !['anrede', 'intro', 'zahlung', 'gruss'].includes(i.k)).filter(i => i.t && i.t.trim());
+  if (!inv.kunde.name && !inv.kunde.firma) warn.push('Name des Eigentümers fehlt.');
+  if (!art && !inv.kunde.strasse) warn.push('Anschrift des Eigentümers fehlt.');
+  if (!inv.fz.marke) warn.push('Marke des Fahrzeugs fehlt.');
+  if (!cents(inv.fz.preis)) warn.push('Provisionspauschale fehlt.');
+  return { inv, T, F, G, land, art, provision: true, title: art ? 'STORNORECHNUNG' : 'VERMITTLUNGSRECHNUNG', nrLabel: art ? 'Storno Nr.:' : 'Rechnung Nr.:', pos, sum: brutto, netto, ust, brutto, rate: 19,
+    showNetto: true, totals, texte, gesondert: false, anrede: get('anrede'), intro: get('intro'), zahlung: get('zahlung'), gruss: get('gruss'),
+    kautionAn: false, kautionBetrag: 0, kautionNr: inv.nr + '-K', warn, items, frist: null };
+}
+
 /* ---------- Privatkaufvertrag (Privat an Privat) ---------- */
 function calcPkv(inv) {
   const vk = inv.verkaeufer || {}, warn = [];
@@ -459,7 +507,7 @@ function kundeLines(inv) {
 function metaRows(m, title, nrLabel, nr, datum) {
   const G = m.G, inv = m.inv;
   const meta = [[G.L(nrLabel), nr], [G.L(['RECHNUNG', 'STORNORECHNUNG', 'GUTSCHRIFT', 'VERMITTLUNGSRECHNUNG'].includes(title) ? 'Rechnungsdatum:' : 'Datum:'), dateShort(datum || inv.datum)]];
-  if (title === 'RECHNUNG' || title === 'VERMITTLUNGSRECHNUNG') meta.push([G.L('Lieferdatum:'), dateShort(inv.lieferdatum || inv.datum)]);
+  if (title === 'RECHNUNG' || title === 'VERMITTLUNGSRECHNUNG') meta.push([G.L(m.provision ? 'Leistungsdatum:' : 'Lieferdatum:'), dateShort(inv.lieferdatum || inv.datum)]);
   return meta;
 }
 
@@ -849,8 +897,8 @@ function steuerberaterCSV(list, S, von, bis) {
     const m = calc(a, S);
     sN += m.netto; sU += m.ust; sB += m.brutto;
     if (m.T.mode === 'igl' && a.belegart !== 'vermittlung' && a.kunde.ustid) { const k = a.kunde.ustid.replace(/\s/g, '').toUpperCase(); zm[k] = zm[k] || { land: a.kunde.land, sum: 0 }; zm[k].sum += m.netto; }
-    out.push([a.nr, dateShort(a.datum), a.belegart === 'vermittlung' ? (m.art ? 'Storno Vermittlung' : 'Vermittlung') : m.art === 'storno' ? 'Storno' : m.art === 'gutschrift' ? 'Gutschrift' : 'Rechnung', a.storno ? a.storno.zuNr : '', a.kunde.name, a.kunde.firma, a.kunde.land, a.kunde.ustid,
-      TYPES[a.typ].kurz, a.belegart === 'vermittlung' ? ({ ust: 'Provision 19 %', rc: 'Provision Reverse Charge § 3a Abs. 2', nst: 'Provision nicht steuerbar § 3a Abs. 2', none: 'Fremdgeld, keine USt (Privatverkauf)' })[m.provMode] : STEUERART[m.T.mode], num(m.netto), num(m.ust), num(m.brutto), m.kautionAn ? num(m.kautionBetrag) : '', m.kautionAn ? (a.kaution.status || 'offen') : '', ({ ueberweisung: 'Überweisung', bar: 'Bar', karte: 'Karte', bezahlt: 'bezahlt' })[a.zahlart || 'ueberweisung'] || '', m.fremdgeld ? num(m.fremdgeld) : '',
+    out.push([a.nr, dateShort(a.datum), a.belegart === 'vermittlung' ? (m.art ? 'Storno Vermittlung' : 'Vermittlung') : a.belegart === 'provision' ? (m.art ? 'Storno Provision Eigentümer' : 'Provision Eigentümer') : m.art === 'storno' ? 'Storno' : m.art === 'gutschrift' ? 'Gutschrift' : 'Rechnung', a.storno ? a.storno.zuNr : '', a.kunde.name, a.kunde.firma, a.kunde.land, a.kunde.ustid,
+      a.belegart === 'provision' ? 'Vermittlungsleistung' : TYPES[a.typ].kurz, a.belegart === 'vermittlung' ? ({ ust: 'Provision 19 %', rc: 'Provision Reverse Charge § 3a Abs. 2', nst: 'Provision nicht steuerbar § 3a Abs. 2', none: 'Fremdgeld, keine USt (Privatverkauf)' })[m.provMode] : a.belegart === 'provision' ? 'Provision 19 %' : STEUERART[m.T.mode], num(m.netto), num(m.ust), num(m.brutto), m.kautionAn ? num(m.kautionBetrag) : '', m.kautionAn ? (a.kaution.status || 'offen') : '', ({ ueberweisung: 'Überweisung', bar: 'Bar', karte: 'Karte', bezahlt: 'bezahlt', verrechnet: 'mit Kaufpreis verrechnet' })[a.zahlart || 'ueberweisung'] || '', m.fremdgeld ? num(m.fremdgeld) : '',
       a.fz.marke, a.fz.modell, a.fz.fin, a.storniertDurch || ''].map(q).join(';'));
   }
   out.push(['', '', '', '', '', '', '', '', '', 'Summe', num(sN), num(sU), num(sB)].join(';'));
