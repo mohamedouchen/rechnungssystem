@@ -27,6 +27,13 @@ const DEFAULT_SETTINGS = {
 const EU = ['Belgien','Bulgarien','Dänemark','Estland','Finnland','Frankreich','Griechenland','Irland','Italien','Kroatien','Lettland','Litauen','Luxemburg','Malta','Niederlande','Österreich','Polen','Portugal','Rumänien','Schweden','Slowakei','Slowenien','Spanien','Tschechien','Ungarn','Zypern'];
 const DRITTLAND = ['Marokko','Algerien','Tunesien','Libyen','Ägypten','Türkei','Schweiz','Norwegen','Vereinigtes Königreich','Serbien','Albanien','Kosovo','Bosnien und Herzegowina','Nordmazedonien','Montenegro','Ukraine','Moldau','Georgien','Armenien','Aserbaidschan','Libanon','Jordanien','Syrien','Irak','Vereinigte Arabische Emirate','Saudi-Arabien','Kasachstan','Senegal','Nigeria','Ghana','Kamerun'];
 
+// Gehört immer dazu, wenn die Gewährleistung ausgeschlossen ist
+const KEINE = {
+  de: 'keine Sachmängelhaftung, keine Rücknahme, keine mündlichen Vereinbarungen.',
+  fr: 'pas de garantie des vices, pas de reprise, pas d’accord verbal.',
+  en: 'no liability for defects, no returns, no verbal agreements.'
+};
+
 const TYPES = {
   inland19:  { kurz: 'Inland 19 % MwSt',     mode: 'regel',   region: 'inland' },
   inland25a: { kurz: 'Inland §25a',          mode: 'diff',    region: 'inland' },
@@ -233,11 +240,11 @@ function calc(inv, S) {
     const vb = mitAgb ? '(Ausnahmen siehe AGB, Abschnitt VI.)' : 'Ausgenommen sind Vorsatz, grobe Fahrlässigkeit und Personenschäden.';
     const vbx = mitAgb ? { fr: '(Exceptions : voir CGV, section VI.)', en: '(Exceptions: see terms and conditions, section VI.)' } : { fr: 'Sauf faute intentionnelle, faute lourde et dommages corporels.', en: 'Except for intent, gross negligence and personal injury.' };
     if (inv.kundentyp === 'gewerbe') {
-      add('gewaehr', `Der Käufer ist Unternehmer im Sinne des § 14 BGB. Das Fahrzeug wird unter Ausschluss jeglicher Gewährleistung verkauft. ${vb}`,
-        { fr: `L’acheteur est un professionnel au sens du § 14 BGB. Le véhicule est vendu sans aucune garantie. ${vbx.fr}`, en: `The buyer is a business customer within the meaning of Sec. 14 German Civil Code. The vehicle is sold without any warranty. ${vbx.en}` });
+      add('gewaehr', `Der Käufer ist Unternehmer im Sinne des § 14 BGB. Das Fahrzeug wird unter Ausschluss jeglicher Gewährleistung verkauft: ${KEINE.de} ${vb}`,
+        { fr: `L’acheteur est un professionnel au sens du § 14 BGB. Le véhicule est vendu sans aucune garantie : ${KEINE.fr} ${vbx.fr}`, en: `The buyer is a business customer within the meaning of Sec. 14 German Civil Code. The vehicle is sold without any warranty: ${KEINE.en} ${vbx.en}` });
     } else if (T.mode === 'ausfuhr') {
-      add('gewaehr', `Verkauf zum Export in ein Drittland. Die Gewährleistung ist ausgeschlossen, soweit gesetzlich zulässig. ${vb}`,
-        { fr: `Vente pour l’exportation vers un pays tiers. Toute garantie est exclue dans la mesure permise par la loi. ${vbx.fr}`, en: `Sale for export to a non-EU country. Any warranty is excluded to the extent permitted by law. ${vbx.en}` });
+      add('gewaehr', `Verkauf zum Export in ein Drittland. Die Gewährleistung ist ausgeschlossen, soweit gesetzlich zulässig: ${KEINE.de} ${vb}`,
+        { fr: `Vente pour l’exportation vers un pays tiers. Toute garantie est exclue dans la mesure permise par la loi : ${KEINE.fr} ${vbx.fr}`, en: `Sale for export to a non-EU country. Any warranty is excluded to the extent permitted by law: ${KEINE.en} ${vbx.en}` });
     } else {
       add('gewaehr', 'Die Gewährleistung wird auf 12 Monate verkürzt. Der Käufer wurde vorher gesondert darauf hingewiesen und ist ausdrücklich einverstanden (§ 476 Abs. 2 BGB). ' + vb,
         { fr: `La garantie est réduite à 12 mois. L’acheteur en a été informé séparément au préalable et l’accepte expressément (§ 476 al. 2 BGB). ${vbx.fr}`,
@@ -352,8 +359,8 @@ function calcVermittlung(inv, S) {
   if (T.region === 'drittland') add('pflicht', `Ausfuhr nach ${land}, Zoll, Einfuhrabgaben, Steuern und Zulassung im Bestimmungsland übernimmt der Käufer.`, { fr: `L’exportation vers ${lx}, les droits de douane, taxes et l’immatriculation dans le pays de destination sont à la charge de l’acheteur.`, en: `Export to ${lx}, customs duties, import taxes and registration in the country of destination are the buyer’s responsibility.` });
   if (T.region === 'eu') add('pflicht', `Überführung und Zulassung in ${land} übernimmt der Käufer.`, { fr: `Le transfert et l’immatriculation en/au ${lx} sont à la charge de l’acheteur.`, en: `Transfer and registration in ${lx} are the buyer’s responsibility.` });
   const vb = 'Ausgenommen sind Vorsatz, grobe Fahrlässigkeit, Arglist und Personenschäden.';
-  add('gewaehr', `Das Fahrzeug wird vom privaten Verkäufer unter Ausschluss jeglicher Sachmängelhaftung verkauft. Der Vermittler übernimmt keine Gewährleistung für das Fahrzeug. ${vb}`,
-    { fr: 'Le véhicule est vendu par le vendeur particulier sans aucune garantie des vices. L’intermédiaire n’assume aucune garantie pour le véhicule, sauf faute intentionnelle ou lourde, vice dissimulé ou atteinte à la vie, au corps ou à la santé.', en: 'The vehicle is sold by the private seller excluding any liability for defects. The broker assumes no warranty for the vehicle, except for intent, gross negligence, fraudulently concealed defects or injury to life, body or health.' });
+  add('gewaehr', `Das Fahrzeug wird vom privaten Verkäufer unter Ausschluss jeglicher Gewährleistung verkauft: ${KEINE.de} Der Vermittler übernimmt keine Gewährleistung für das Fahrzeug. ${vb}`,
+    { fr: `Le véhicule est vendu par le vendeur particulier sans aucune garantie : ${KEINE.fr} L’intermédiaire n’assume aucune garantie pour le véhicule, sauf faute intentionnelle ou lourde, vice dissimulé ou atteinte à la vie, au corps ou à la santé.`, en: `The vehicle is sold by the private seller without any warranty: ${KEINE.en} The broker assumes no warranty for the vehicle, except for intent, gross negligence, fraudulently concealed defects or injury to life, body or health.` });
   if (inv.hinweisUnfall) add('zustand', 'Das Fahrzeug ist ein Gebrauchtfahrzeug und wird wie besichtigt und Probe gefahren verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.',
     { fr: 'Le véhicule est un véhicule d’occasion vendu en l’état, tel que vu et essayé. Des dommages d’accident (même réparés), des dommages antérieurs et des retouches de peinture peuvent être présents et sont pris en compte dans le prix.', en: 'This is a used vehicle sold as inspected and test-driven. Accident damage (including repaired damage), previous damage and repainting may be present and are reflected in the price.' });
   if (inv.bemerkung) add('bemerkung', inv.bemerkung, null, true);
@@ -446,7 +453,7 @@ function pkvInhalt(inv) {
     klauseln: [
       ['Eigentum', 'Der Verkäufer versichert, dass er Eigentümer des Fahrzeugs ist, dass es frei von Rechten Dritter ist und nicht gestohlen gemeldet ist. Das Fahrzeug bleibt bis zur vollständigen Bezahlung des Kaufpreises Eigentum des Verkäufers.'],
       ['Angaben zum Fahrzeug', unfall + ' Die Gesamtlaufleistung entspricht nach Kenntnis des Verkäufers dem Stand des Kilometerzählers.'],
-      ['Sachmängelhaftung', 'Das Fahrzeug wird wie besichtigt und Probe gefahren unter Ausschluss jeglicher Sachmängelhaftung verkauft. Der Ausschluss gilt nicht für Schadensersatzansprüche aus grob fahrlässiger oder vorsätzlicher Verletzung von Pflichten des Verkäufers, für die Verletzung von Leben, Körper oder Gesundheit, für arglistig verschwiegene Mängel sowie für ausdrücklich zugesicherte Eigenschaften.'],
+      ['Sachmängelhaftung', 'Das Fahrzeug wird wie besichtigt und Probe gefahren unter Ausschluss jeglicher Gewährleistung verkauft: keine Sachmängelhaftung, keine Rücknahme, keine mündlichen Vereinbarungen. Der Ausschluss gilt nicht für Schadensersatzansprüche aus grob fahrlässiger oder vorsätzlicher Verletzung von Pflichten des Verkäufers, für die Verletzung von Leben, Körper oder Gesundheit, für arglistig verschwiegene Mängel sowie für ausdrücklich zugesicherte Eigenschaften.'],
       ['Ummeldung und Versicherung', 'Der Käufer verpflichtet sich, das Fahrzeug innerhalb von 7 Tagen nach Übergabe auf sich umzumelden oder außer Betrieb setzen zu lassen. Der Verkäufer teilt den Verkauf unverzüglich seiner Kfz-Versicherung und der Zulassungsstelle mit (Name und Anschrift des Käufers). Ab Übergabe trägt der Käufer alle Kosten, Gebühren und Bußgelder im Zusammenhang mit dem Fahrzeug.'],
       ...(inv.bemerkung ? [['Sonstige Vereinbarungen', inv.bemerkung]] : [])
     ],
