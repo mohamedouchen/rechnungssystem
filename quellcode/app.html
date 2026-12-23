@@ -243,6 +243,7 @@ nav button.on .todo{background:#fde047}
   <div id="updBanner"></div>
   <div id="connectBanner"></div>
   <div id="todoBanner"></div>
+  <div id="savedBar"></div>
   <div id="warnbox"></div>
   <div class="bar" style="margin-bottom:10px">
     <button class="btn pri" id="save">Speichern (Word + PDF)</button>
@@ -547,9 +548,34 @@ function autoKaution() {
     : 'Ohne Kaution trägst du das Risiko, wenn der Nachweis nicht kommt.';
 }
 
+/* ---------- Gespeicherte Rechnung bleibt offen ---------- */
+// Nur was auf dem Beleg steht (ohne Aufgaben, Versand, Zeitstempel), um ungespeicherte Änderungen zu erkennen
+function belegInhalt(o) {
+  const x = norm(JSON.parse(JSON.stringify(o))), k = x.kaution || {};
+  return JSON.stringify([x.nr, x.datum, x.lieferdatum, x.typ, x.kundentyp, x.preisModus, x.kunde, x.fz, x.extras || [], k.an ? [k.betrag, String(k.fristTage)] : 0, x.zahlart, x.anzahlung || '',
+    !!x.hinweisUnfall, x.bemerkung || '', x.sprache || 'de', x.belegart, x.provision, x.verkaeufer, x.texte || {}, x.storno || null]);
+}
+const offenerBeleg = () => (editingId && ARCHIV.find(a => a.id === editingId)) || null;
+const istGespeichert = () => { const a = offenerBeleg(); return !!a && belegInhalt(a) === belegInhalt(inv); };
+const istLeer = o => ![o.kunde.name, o.kunde.firma, o.fz.marke, o.fz.modell, o.fz.fin, o.fz.preis].some(v => String(v || '').trim());
+function renderSavedBar() {
+  const a = inv && offenerBeleg(), ok = !!a && istGespeichert();
+  $('save').textContent = a ? 'Änderungen speichern' : 'Speichern (Word + PDF)';
+  $('save').classList.toggle('pri', !ok);
+  if (!a) { $('savedBar').innerHTML = ''; return; }
+  const wer = esc(a.kunde.firma || a.kunde.name || '');
+  if (!ok) { $('savedBar').innerHTML = `<div class="warn">Rechnung <b>${esc(a.nr)}</b> (${wer}) hat Änderungen, die noch nicht gespeichert sind.</div>`; return; }
+  const druck = (a.aufgaben || {}).druck, v = a.versendet;
+  const mail = !v ? '○ noch nicht per Mail geschickt' : v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am);
+  $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Rechnung ${esc(a.nr)} gespeichert</b> (${wer})</div>
+    <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'} &nbsp;·&nbsp; ${mail}</div>
+    <div>Sie bleibt hier offen, bis du auf „Neue leere Rechnung“ drückst.</div></div>`;
+}
+
 let pvTimer = null, pvUrl = null;
 function changed(skipSave) {
   autoKaution();
+  renderSavedBar();
   const m = RS.calc(inv, S);
   renderTexte(m);
   $('warnbox').innerHTML = m.warn.length ? `<div class="warn">${m.warn.map(w => `<div>⚠ ${esc(w)}</div>`).join('')}</div>` : '';
@@ -707,6 +733,7 @@ async function autoSicherung(force) {
 function afterSharedLoad() {
   autoSicherung();
   renderTodoBadges();
+  if (inv) renderSavedBar();
   if (inv && !editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; changed(true); }
   if ($('v-archiv').classList.contains('on')) renderArchiv();
   if ($('v-einst').classList.contains('on')) fillSettings();
@@ -845,6 +872,18 @@ async function onSave() {
         if (!ok) return;
       }
     }
+    if (alt) {
+      const anders = (x, y) => String(x || '').trim().toLowerCase() !== String(y || '').trim().toLowerCase();
+      const kundeNeu = anders(alt.kunde.firma || alt.kunde.name, rec.kunde.firma || rec.kunde.name);
+      const autoNeu = anders(alt.fz.fin, rec.fz.fin) || anders(alt.fz.marke + ' ' + alt.fz.modell, rec.fz.marke + ' ' + rec.fz.modell);
+      if ((alt.belegart || 'rechnung') !== rec.belegart || (kundeNeu && autoNeu)) {
+        const ok = await ask(`Achtung: Du überschreibst die gespeicherte Rechnung ${alt.nr} (${alt.kunde.firma || alt.kunde.name}, ${alt.fz.marke} ${alt.fz.modell}).\n\nWenn das eine neue Rechnung werden soll: Abbrechen, dann „Neue leere Rechnung“ drücken.\n\nRechnung ${alt.nr} wirklich überschreiben?`);
+        if (!ok) return;
+      }
+      // Aufgaben, Versand und Nachweise stehen im Archiv und dürfen beim erneuten Speichern nicht verloren gehen
+      for (const k of ['aufgaben', 'versendet', 'nachweise', 'storniertDurch']) { if (alt[k] !== undefined) rec[k] = JSON.parse(JSON.stringify(alt[k])); else delete rec[k]; }
+      if (belegInhalt(alt) !== belegInhalt(rec)) { if (rec.aufgaben) delete rec.aufgaben.druck; if (rec.versendet) rec.versendet.veraltet = true; }
+    }
     delete rec.korrektur;
     if (alt && !alt.importiert) await alteDateienWeg(alt, rec);
     const r = await saveAll(rec);
@@ -854,9 +893,11 @@ async function onSave() {
     await storeInv(rec);
     renderKunden(); renderTodoBadges(); autoSicherung();
     if (r.fallback) showResult(r.files, r.where); else toast(`Gespeichert: ${r.n} Dateien ${r.where}.`, 5000);
-    newInvoice();
+    // Rechnung bleibt offen (Drucken und Mail beziehen sich auf sie), bis „Neue leere Rechnung“ gedrückt wird
+    inv = JSON.parse(JSON.stringify(rec)); editingId = rec.id; inv.datumAuto = false; inv.kaution.manuell = true;
+    fill(); changed();
   } catch (e) { console.error(e); await ask('Speichern hat nicht geklappt:\n' + (e && e.message || e)); }
-  finally { $('save').disabled = false; $('save').textContent = 'Speichern (Word + PDF)'; }
+  finally { $('save').disabled = false; renderSavedBar(); }
 }
 
 function openGutschrift(a) {
@@ -922,6 +963,7 @@ async function loeschen(a) {
     if (!(await ask(`Importierte Rechnung ${a.nr} aus dem Archiv entfernen?\n\nDeine Original-Datei (${a.importiert.datei || 'PDF'}) bleibt unverändert.`))) return;
     if (shared) { try { const { r } = await dataDirs(); await r.removeEntry(a.id + '.json'); } catch { /* schon weg */ } }
     ARCHIV = ARCHIV.filter(x => x.id !== a.id);
+    if (editingId === a.id) newInvoice();
     if (!shared) LS.set('rs_archiv', ARCHIV.filter(x => !x.demo));
     renderArchiv(); renderKunden(); toast(`Eintrag ${a.nr} entfernt. Die Original-Datei ist unverändert.`); return;
   }
@@ -943,6 +985,7 @@ async function loeschen(a) {
   ARCHIV = ARCHIV.filter(x => x.id !== a.id);
   for (const o of ARCHIV) if (o.storniertDurch === nr) { delete o.storniertDurch; if (o.kaution && o.kaution.status === 'storniert') o.kaution.status = 'offen'; await storeInv(o); }
   if (!shared) LS.set('rs_archiv', ARCHIV.filter(x => !x.demo));
+  if (editingId === a.id) newInvoice();
   if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; changed(true); }
   renderArchiv(); renderKunden();
   toast(`Beleg ${nr} gelöscht (${weg} Datei(en) entfernt). Nächste Nummer: ${nextNr(RS.todayISO())}.`, 5000);
@@ -1004,7 +1047,7 @@ $('tdList').addEventListener('change', async e => {
   const k = e.target.dataset.k; if (!k || !tdRec) return;
   tdRec.aufgaben = tdRec.aufgaben || {};
   if (e.target.checked) tdRec.aufgaben[k] = RS.todayISO(); else delete tdRec.aufgaben[k];
-  await storeInv(tdRec); openTodo(tdRec); renderArchiv();
+  await storeInv(tdRec); openTodo(tdRec); renderArchiv(); renderSavedBar();
 });
 $('tdClose').onclick = () => { $('todoModal').classList.remove('on'); tdRec = null; };
 function druckePdf(def) {
@@ -1020,9 +1063,18 @@ function druckePdf(def) {
 $('tdPrint').onclick = async () => {
   if (!tdRec) return;
   druckePdf(RS.buildInvoicePdf(RS.calc(tdRec, S), S, ICONS, AGB));
-  tdRec.aufgaben = tdRec.aufgaben || {}; tdRec.aufgaben.druck = RS.todayISO(); await storeInv(tdRec); openTodo(tdRec); renderArchiv();
+  tdRec.aufgaben = tdRec.aufgaben || {}; tdRec.aufgaben.druck = RS.todayISO(); await storeInv(tdRec); openTodo(tdRec); renderArchiv(); renderSavedBar();
 };
-$('druckBtn').onclick = () => druckePdf(RS.buildInvoicePdf(RS.calc(inv, S), S, ICONS, AGB));
+$('druckBtn').onclick = async () => {
+  const pkv = inv.belegart === 'pkv';
+  if (!pkv && istLeer(inv)) { toast('Das Formular ist leer, es wurde nichts gedruckt. Gespeicherte Rechnungen findest du im Archiv.', 6000); return; }
+  druckePdf(RS.buildInvoicePdf(RS.calc(inv, S), S, ICONS, AGB));
+  if (pkv) return;
+  if (!istGespeichert()) { toast('Achtung: Dieser Stand ist noch nicht gespeichert.', 6000); return; }
+  const a = offenerBeleg(); a.aufgaben = a.aufgaben || {}; a.aufgaben.druck = RS.todayISO();
+  try { await storeInv(a); } catch (e) { console.warn(e); }
+  renderTodoBadges(); renderSavedBar();
+};
 $('nurTodo').onchange = () => renderArchiv();
 
 function newInvoice() { const p = inv && inv.belegart === 'pkv', e = inv && inv.belegart === 'provision'; inv = blankInv(); if (p) { inv.belegart = 'pkv'; inv.zahlart = 'bar'; } if (e) { inv.belegart = 'provision'; inv.zahlart = 'verrechnet'; } editingId = null; fill(); changed(); }
@@ -1144,6 +1196,7 @@ function fillSettings() {
   $('firmaForm').innerHTML = Object.entries(FIRMA_LABELS).map(([k, l]) => `<label style="margin-bottom:6px">${l}<input data-f="${k}" value="${esc(S.firma[k])}"></label>`).join('');
   $('s_nextNr').value = S.nextNr; $('s_nrJahr').value = S.nrJahr; $('s_kautionProzent').value = S.kautionProzent; $('s_kautionFristTage').value = S.kautionFristTage; $('s_agb').checked = S.agbAnhaengen;
   $('s_gClient').value = S.gClient || ''; $('s_absender').value = S.absender || S.firma.email || ''; $('s_bcc').value = S.bcc ?? (S.firma.email || '');
+  $('gInfo').textContent = S.gKonto ? 'Verbunden mit ' + S.gKonto : '';
 }
 $('saveSettings').onclick = async () => {
   document.querySelectorAll('#firmaForm input').forEach(i => S.firma[i.dataset.f] = i.value.trim());
@@ -1355,7 +1408,7 @@ $('impBtn').onclick = importStart;
 let mlAnh = [], mlRec = null;
 async function alsVersendetMerken() {
   const rec = mlRec && ARCHIV.find(x => x.id === mlRec.id); if (!rec || rec.demo) return;
-  rec.versendet = { am: RS.todayISO(), an: $('mlTo').value.trim() }; await storeInv(rec); renderArchiv();
+  rec.versendet = { am: RS.todayISO(), an: $('mlTo').value.trim() }; await storeInv(rec); renderArchiv(); renderSavedBar();
 }
 async function findeOriginal(name) {
   const suche = async (dir, t) => { for await (const [n, h] of dir.entries()) { if (h.kind === 'file' && n === name) return h.getFile(); if (h.kind === 'directory' && t < 3) { const f = await suche(h, t + 1); if (f) return f; } } return null; };
@@ -1363,6 +1416,7 @@ async function findeOriginal(name) {
   return null;
 }
 async function mailDialog(a) {
+  if (S.gClient) ladeGis().catch(() => {});   // vorab laden, damit beim Senden nichts mehr wartet
   const F = S.firma, m = RS.calc(a, S); mlRec = a;
   mlAnh = [];
   if (a.importiert) { const f = await findeOriginal(a.importiert.datei); if (f) mlAnh.push(new File([f], f.name, { type: 'application/pdf' })); }
@@ -1384,20 +1438,40 @@ async function mailDialog(a) {
     : '„Mail-Programm öffnen“ füllt Empfänger, Betreff und Text aus. Die PDF dann aus deinem PDF-Ordner in die Mail ziehen oder vorher herunterladen.';
   $('mailModal').classList.add('on');
 }
-$('mailBtn').onclick = () => mailDialog(JSON.parse(JSON.stringify({ ...inv, id: editingId || inv.id })));
+$('mailBtn').onclick = async () => {
+  if (inv.belegart !== 'pkv') {
+    if (istLeer(inv)) { toast('Das Formular ist leer, es gibt nichts zu verschicken. Gespeicherte Rechnungen findest du im Archiv.', 6000); return; }
+    if (!istGespeichert()) { if (!(await ask('Dieser Stand ist noch nicht gespeichert.\n\nJetzt speichern und dann per Mail schicken?'))) return; await onSave(); if (!istGespeichert()) return; }
+  }
+  await mailDialog(JSON.parse(JSON.stringify({ ...inv, id: editingId || inv.id })));
+};
 /* Versand über Gmail-API (Google-Anmeldung, nur Recht „Mails senden“) */
 let gToken = null, gTokenBis = 0;
 function ladeGis() { return window.google && google.accounts ? Promise.resolve() : ladeScript('https://accounts.google.com/gsi/client'); }
+const G_SENDEN = 'https://www.googleapis.com/auth/gmail.send';
 async function holeToken(neu) {
   if (neu) gToken = null;
   if (gToken && Date.now() < gTokenBis) return gToken;
   await ladeGis();
-  return new Promise((res, rej) => {
-    const c = google.accounts.oauth2.initTokenClient({ client_id: S.gClient, scope: 'https://www.googleapis.com/auth/gmail.send',
-      callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); gToken = r.access_token; gTokenBis = Date.now() + (Number(r.expires_in) - 60) * 1000; res(gToken); },
-      error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? 'Anmeldefenster geschlossen' : (e && e.message) || 'Anmeldung fehlgeschlagen')) });
-    c.requestAccessToken({ prompt: neu ? 'select_account consent' : (LS.get('rs_gOk', false) ? '' : 'consent') });
+  const r = await new Promise((res, rej) => {
+    const konto = neu ? '' : S.gKonto;   // bekanntes Konto mitgeben, dann entfällt die Kontoauswahl
+    const c = google.accounts.oauth2.initTokenClient({ client_id: S.gClient, scope: G_SENDEN + ' email', prompt: neu ? 'select_account' : '', ...(konto ? { login_hint: konto } : {}),
+      callback: x => x.error ? rej(new Error(x.error_description || x.error)) : res(x),
+      error_callback: e => rej(new Error(e && e.type === 'popup_closed' ? 'Anmeldefenster geschlossen' : e && e.type === 'popup_failed_to_open' ? 'Der Browser hat das Google-Fenster blockiert. Bitte Pop-ups für diese Seite erlauben.' : (e && e.message) || 'Anmeldung fehlgeschlagen')) });
+    c.requestAccessToken();
   });
+  if (!String(r.scope || '').split(' ').includes(G_SENDEN)) throw new Error('Google hat das Senden nicht freigegeben. Bitte nochmal versuchen und den Haken bei „E-Mails senden“ setzen.');
+  gToken = r.access_token; gTokenBis = Date.now() + (Number(r.expires_in) - 60) * 1000;
+  if (neu || !S.gKonto) await merkeKonto(gToken);
+  return gToken;
+}
+// Adresse des Google-Kontos einmal merken (Einstellungen), damit Google beim nächsten Mal nicht mehr nach dem Konto fragt
+async function merkeKonto(tok) {
+  try {
+    const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + tok } });
+    const mail = r.ok ? (await r.json()).email : '';
+    if (mail && mail !== S.gKonto) { S.gKonto = mail; await storeSettings(); }
+  } catch (e) { console.warn('Google-Konto nicht gemerkt', e); }
 }
 const b64 = buf => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const b64utf8 = t => b64(new TextEncoder().encode(t));
@@ -1415,7 +1489,6 @@ async function gmailSenden(mail) {
   const raw = b64utf8(await baueMime(mail)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }) });
   if (!r.ok) { const e = await r.json().catch(() => ({})); if (r.status === 401) gToken = null; throw new Error((e.error && e.error.message) || 'HTTP ' + r.status); }
-  LS.set('rs_gOk', true);
   return r.json();
 }
 $('mlSend').onclick = async () => {
@@ -1431,7 +1504,7 @@ $('mlSend').onclick = async () => {
 };
 $('gTest').onclick = async () => {
   S.gClient = $('s_gClient').value.trim(); if (!S.gClient) { toast('Erst die Google Client-ID eintragen.'); return; }
-  try { await holeToken(true); LS.set('rs_gOk', true); $('saveSettings').click(); $('gInfo').textContent = '✓ Verbunden und gespeichert. Du kannst jetzt mit einem Klick senden.'; }
+  try { await holeToken(true); $('saveSettings').click(); $('gInfo').textContent = `✓ Verbunden${S.gKonto ? ' mit ' + S.gKonto : ''} und gespeichert.`; }
   catch (e) { $('gInfo').textContent = '✗ ' + e.message; }
 };
 $('mlClose').onclick = () => $('mailModal').classList.remove('on');
@@ -1482,7 +1555,7 @@ $('ka_an').onchange = () => { inv.kaution.an = $('ka_an').checked; inv._kautionT
 $('zahlart').addEventListener('change', () => { inv.zahlart = $('zahlart').value; changed(); });
 $('addExtra').onclick = () => { inv.extras.push({ bez: '', betrag: '' }); renderExtras(); changed(); };
 $('save').onclick = onSave;
-$('neuBtn').onclick = async () => { if (await ask('Aktuelle Eingaben verwerfen und neue Rechnung beginnen?')) newInvoice(); };
+$('neuBtn').onclick = async () => { if (istGespeichert() || await ask('Aktuelle Eingaben verwerfen und neue Rechnung beginnen?')) newInvoice(); };
 
 // Datum immer aktuell halten (auch wenn die Seite über Nacht offen bleibt)
 function refreshDate() {
