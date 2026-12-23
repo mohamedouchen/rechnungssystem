@@ -31369,11 +31369,6 @@ function pdfFooter(F, icons) {
   };
 }
 
-// Korrigierte Fassung einer bereits verschickten Rechnung (gleiche Nummer, nur Tippfehler o. Ä.)
-function korrekturText(inv) {
-  const k = inv.korrektur;
-  return `Korrigierte Fassung vom ${dateShort(k.am)}. Sie ersetzt die ${k.versendet ? 'am ' + dateShort(k.versendet) + ' zugesandte' : 'bisherige'} Rechnung Nr. ${inv.nr} vom ${dateShort(inv.datum)}.`;
-}
 function pdfHead(m, title, nrLabel, nr, datum) {
   const inv = m.inv, F = m.F, G = m.G;
   const meta = metaRows(m, title, nrLabel, nr, datum);
@@ -31403,7 +31398,6 @@ function pdfInvoiceContent(m) {
   c.push(...pdfHead(m, m.title, m.nrLabel, inv.nr));
   c.push({ text: G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
   if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) c.push(pt(s, 9, [0, 0, 0, 5])); }
-  else if (inv.korrektur) c.push({ text: korrekturText(inv), bold: true, color: '#b91c1c', fontSize: 9, margin: [0, 0, 0, 5] });
   if (m.anrede.t.trim()) c.push(pt(m.anrede, 9.5, [0, 0, 0, 3]));
   if (m.intro.t.trim()) c.push(pt(m.intro, 9.5, [0, 0, 0, 6]));
 
@@ -31586,7 +31580,6 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   ch.push(...X.head(m.title, m.nrLabel, inv.nr));
   ch.push(P(G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
   if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) ch.push(PX(s, { after: 120 })); }
-  else if (inv.korrektur) ch.push(P(korrekturText(inv), { bold: true, color: 'B91C1C', after: 120 }));
   if (m.anrede.t.trim()) ch.push(PX(m.anrede, { size: G.on ? 18 : 20, after: G.on ? 60 : 100 }));
   if (m.intro.t.trim()) ch.push(PX(m.intro, { size: G.on ? 18 : 20, after: G.on ? 100 : 160 }));
   const showNetto = m.showNetto !== undefined ? m.showNetto : m.T.mode === 'regel';
@@ -32419,16 +32412,14 @@ async function onSave() {
     rec.kaution.an = m.kautionAn;
     rec.kaution.frist = m.frist;
     const alt = editingId ? ARCHIV.find(a => a.id === editingId) : null;
-    let korrigiert = false;
     if (alt && alt.versendet && !alt.storno) {
       const mAlt = RS.calc(alt, S);
       if (mAlt.brutto !== m.brutto || alt.typ !== rec.typ) {
-        const ok = await ask(`Rechnung ${alt.nr} wurde am ${RS.dateShort(alt.versendet.am)} schon verschickt, und du hast den Betrag oder die Steuerart geändert.\n\nDafür bitte nicht die Rechnung ändern, sondern im Archiv „Storno“ drücken und eine neue Rechnung schreiben (Knopf „Kopie“).\n\nTrotzdem als korrigierte Fassung speichern?`);
+        const ok = await ask(`Rechnung ${alt.nr} wurde am ${RS.dateShort(alt.versendet.am)} schon verschickt, und du hast den Betrag oder die Steuerart geändert.\n\nDafür bitte nicht die Rechnung ändern, sondern im Archiv „Storno“ drücken und eine neue Rechnung schreiben (Knopf „Kopie“).\n\nTrotzdem speichern?`);
         if (!ok) return;
       }
-      rec.korrektur = { am: RS.todayISO(), versendet: (alt.korrektur && alt.korrektur.versendet) || alt.versendet.am };
-      delete rec.versendet; korrigiert = true;
     }
+    delete rec.korrektur;
     if (alt && !alt.importiert) await alteDateienWeg(alt, rec);
     const r = await saveAll(rec);
     const i = ARCHIV.findIndex(a => a.id === rec.id);
@@ -32438,7 +32429,6 @@ async function onSave() {
     renderKunden(); renderTodoBadges(); autoSicherung();
     if (r.fallback) showResult(r.files, r.where); else toast(`Gespeichert: ${r.n} Dateien ${r.where}.`, 5000);
     newInvoice();
-    if (korrigiert && await ask(`Korrigierte Fassung von ${rec.nr} gespeichert. Sie trägt den Vermerk „Korrigierte Fassung … ersetzt die zugesandte Rechnung“.\n\nJetzt erneut an den Kunden mailen?`)) await mailDialog(rec);
   } catch (e) { console.error(e); await ask('Speichern hat nicht geklappt:\n' + (e && e.message || e)); }
   finally { $('save').disabled = false; $('save').textContent = 'Speichern (Word + PDF)'; }
 }
@@ -32674,7 +32664,7 @@ function renderArchiv() {
     <td>${a.belegart === 'pkv' ? '<b>Privatkaufvertrag</b>' : a.belegart === 'provision' ? '<b>Provision</b><br>an Eigentümer' : (a.belegart === 'vermittlung' ? '<b>Vermittlung</b>' + (a.summe ? '<br>' + esc(RS.TYPES[a.typ].kurz) : '') : esc(RS.TYPES[a.typ].kurz))}${a.storno ? `<div class="belegart">${a.storno.art === 'storno' ? 'Storno' : 'Gutschrift'} zu ${esc(a.storno.zuNr)}</div>` : ''}${a.storniertDurch ? `<div><span class="pill p-keep">storniert durch ${esc(a.storniertDurch)}</span></div>` : ''}</td>
     <td style="text-align:right">${a.belegart === 'vermittlung' ? `${RS.eur(RS.cents(a.fz.preis))}<div class="info">Kaufpreis (Fremdgeld)${a.summe ? '<br>+ Provision ' + RS.eur(a.summe) : ''}</div>` : RS.eur(a.summe || 0)}</td><td>${kautionPill(a)}${(a.nachweise || []).length ? `<div class="nwlist">${a.nachweise.map((n, i) => `<a href="#" data-a="nw" data-i="${i}" data-id="${a.id}">📎 Nachweis ${i + 1} (${RS.dateShort(n.am)})</a>`).join('')}</div>` : ''}</td>
     <td>
-      ${a.versendet ? `<span class="pill p-ok" title="an ${esc(a.versendet.an || '')}">✉ ${RS.dateShort(a.versendet.am)}</span>` : ''}${a.korrektur ? '<span class="pill p-late" title="korrigierte Fassung">korrigiert</span>' : ''}
+      ${a.versendet ? `<span class="pill p-ok" title="an ${esc(a.versendet.an || '')}">✉ ${RS.dateShort(a.versendet.am)}</span>` : ''}
       ${a.importiert ? `<span class="pill p-keep" title="${esc(a.importiert.datei || '')}">importiert</span>` : `<button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>`}
       <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit gleichem Käufer">Kopie</button>
       ${a.importiert ? '' : `<button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>`}
@@ -32957,8 +32947,8 @@ async function mailDialog(a) {
   const art = a.belegart === 'pkv' ? 'den Kaufvertrag' : a.storno ? (a.storno.art === 'storno' ? 'die Stornorechnung' : 'die Gutschrift') : a.belegart === 'vermittlung' ? 'die Vermittlungsrechnung' : a.belegart === 'provision' ? 'unsere Rechnung über die Vermittlungsprovision' : 'unsere Rechnung';
   $('mlTitle').textContent = `Rechnung ${a.nr} per E-Mail`;
   $('mlTo').value = a.kunde.email || '';
-  $('mlSub').value = `${a.korrektur ? 'Korrigierte Rechnung' : 'Rechnung'} ${a.nr} – ${F.name}`;
-  $('mlBody').value = `${a.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\n${a.korrektur ? `anbei erhalten Sie die korrigierte Fassung unserer Rechnung Nr. ${a.nr} vom ${RS.dateShort(a.datum)}. Sie ersetzt die zuvor zugesandte Rechnung, bitte verwenden Sie nur noch diese.` : `anbei erhalten Sie ${art} Nr. ${a.nr} vom ${RS.dateShort(a.datum)} für das Fahrzeug ${[a.fz.marke, a.fz.modell].filter(Boolean).join(' ')}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}.`}\n\nBei Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}${F.mobil ? ' · Mobil ' + F.mobil : ''}\n${F.email || ''}`;
+  $('mlSub').value = `Rechnung ${a.nr} – ${F.name}`;
+  $('mlBody').value = `${a.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\n${`anbei erhalten Sie ${art} Nr. ${a.nr} vom ${RS.dateShort(a.datum)} für das Fahrzeug ${[a.fz.marke, a.fz.modell].filter(Boolean).join(' ')}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}.`}\n\nBei Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}${F.mobil ? ' · Mobil ' + F.mobil : ''}\n${F.email || ''}`;
   $('mlFiles').textContent = 'Anhang: ' + mlAnh.map(f => f.name).join(', ');
   const kannTeilen = !!(navigator.canShare && navigator.canShare({ files: mlAnh }));
   const gmail = !!S.gClient;
@@ -33101,7 +33091,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1797667762261';
+const BUILD = '1798028413144';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {

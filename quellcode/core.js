@@ -598,11 +598,6 @@ function pdfFooter(F, icons) {
   };
 }
 
-// Korrigierte Fassung einer bereits verschickten Rechnung (gleiche Nummer, nur Tippfehler o. Ä.)
-function korrekturText(inv) {
-  const k = inv.korrektur;
-  return `Korrigierte Fassung vom ${dateShort(k.am)}. Sie ersetzt die ${k.versendet ? 'am ' + dateShort(k.versendet) + ' zugesandte' : 'bisherige'} Rechnung Nr. ${inv.nr} vom ${dateShort(inv.datum)}.`;
-}
 function pdfHead(m, title, nrLabel, nr, datum) {
   const inv = m.inv, F = m.F, G = m.G;
   const meta = metaRows(m, title, nrLabel, nr, datum);
@@ -632,7 +627,6 @@ function pdfInvoiceContent(m) {
   c.push(...pdfHead(m, m.title, m.nrLabel, inv.nr));
   c.push({ text: G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
   if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) c.push(pt(s, 9, [0, 0, 0, 5])); }
-  else if (inv.korrektur) c.push({ text: korrekturText(inv), bold: true, color: '#b91c1c', fontSize: 9, margin: [0, 0, 0, 5] });
   if (m.anrede.t.trim()) c.push(pt(m.anrede, 9.5, [0, 0, 0, 3]));
   if (m.intro.t.trim()) c.push(pt(m.intro, 9.5, [0, 0, 0, 6]));
 
@@ -815,7 +809,6 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   ch.push(...X.head(m.title, m.nrLabel, inv.nr));
   ch.push(P(G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
   if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) ch.push(PX(s, { after: 120 })); }
-  else if (inv.korrektur) ch.push(P(korrekturText(inv), { bold: true, color: 'B91C1C', after: 120 }));
   if (m.anrede.t.trim()) ch.push(PX(m.anrede, { size: G.on ? 18 : 20, after: G.on ? 60 : 100 }));
   if (m.intro.t.trim()) ch.push(PX(m.intro, { size: G.on ? 18 : 20, after: G.on ? 100 : 160 }));
   const showNetto = m.showNetto !== undefined ? m.showNetto : m.T.mode === 'regel';
