@@ -32150,7 +32150,7 @@ function renderSavedBar() {
   const mail = !v ? '○ noch nicht per Mail geschickt' : v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am);
   $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Rechnung ${esc(a.nr)} gespeichert</b> (${wer})</div>
     <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'} &nbsp;·&nbsp; ${mail}</div>
-    <div>Sie bleibt hier offen, bis du auf „Neue leere Rechnung“ drückst.</div></div>`;
+    <div>Sie bleibt hier offen, bis du auf „Neue Rechnung“ drückst.</div></div>`;
 }
 
 let pvTimer = null, pvUrl = null;
@@ -32807,7 +32807,8 @@ function show(v) {
   if (v === 'archiv') renderArchiv();
   if (v === 'einst') { fillSettings(); setExtraInfo(); }
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+// „Neue Rechnung“ oben: ist die offene Rechnung fertig gespeichert, kommt die nächste leere. Ungespeicherte Eingaben bleiben stehen.
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { if (b.dataset.v === 'neu' && istGespeichert()) newInvoice(); show(b.dataset.v); });
 
 $('types').innerHTML = Object.entries(RS.TYPES).map(([k, t]) => `<button data-t="${k}"><b>${t.kurz}</b><small>${TYPE_DESC[k]}</small></button>`).join('');
 $('types').onclick = e => { const b = e.target.closest('button'); if (b) onType(b.dataset.t, true); };
@@ -33171,7 +33172,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1798053772171';
+const BUILD = '1798053818431';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
