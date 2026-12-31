@@ -391,9 +391,9 @@ function calcBestellung(inv, S) {
   return m;
 }
 
-// AGB als Anlage der Bestellung: gleiche AGB, aber mit Wortlaut passend zur Bestellung. Die 10 % stehen in agb.json und in SCHADEN_PROZENT, beide zusammen ändern.
+// AGB als Anlage der Bestellung: gleiche AGB, aber mit Wortlaut passend zur Bestellung. Auf Rechnungen bleiben 15 % (Mo, 31.12.2026), in der Bestellung gelten 10 %.
 function agbBestellung(agb) {
-  const R = [['schriftlich bestätigt hat', 'in Textform bestätigt hat'], 
+  const R = [['schriftlich bestätigt hat', 'in Textform bestätigt hat'], ['beträgt dieser 15% des', `beträgt dieser ${SCHADEN_PROZENT}% des`], ['oder der Käufer einen geringeren Schaden nachweist.', 'oder der Käufer einen geringeren oder keinen Schaden nachweist.'], 
     ['wenn dies auf der Rechnung gesondert vereinbart ist', 'wenn dies gesondert vereinbart ist'], ['(in diesem Abschnitt und auf der Rechnung)', '(in diesem Abschnitt, in der Bestellung und auf der Rechnung)']];
   return agb.map(p => ({ ...p, t: R.reduce((t, [a, b]) => t.replace(a, b), p.t) }));
 }
