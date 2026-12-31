@@ -71,6 +71,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 .kpi span{font-size:12px;color:var(--mut)}
 .modal{position:fixed;inset:0;background:rgba(15,23,32,.45);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}
 .modal.on{display:flex}
+#waModal{z-index:31}
 .mbox{background:#fff;border-radius:12px;padding:18px;max-width:520px;width:100%;max-height:90vh;overflow:auto;white-space:pre-line}
 .fileRow{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:8px;white-space:normal}
 .fileRow span{flex:1;font-size:13px;word-break:break-word}
@@ -115,7 +116,7 @@ nav button.on .todo{background:#fde047}
 <div class="grid">
 <div>
   <div class="card" id="cpCard">
-    <h2>Rechnung kopieren</h2>
+    <h2>Alte Rechnung als Vorlage nehmen</h2>
     <input id="cpSuch" autocomplete="off" placeholder="Nr., Käufer, Auto oder FIN eintippen, z. B. 173-26 oder Sprinter">
     <div id="cpListe" class="cpListe"></div>
     <div id="cpInfo"></div>
@@ -263,6 +264,7 @@ nav button.on .todo{background:#fde047}
     <button class="btn pri" id="save">Speichern (Word + PDF)</button>
     <button class="btn" id="druckBtn" title="Aktuelle Vorschau drucken">🖨 Drucken</button>
     <button class="btn" id="mailBtn" title="Diese Rechnung als PDF per E-Mail an den Kunden">📧 Per Mail</button>
+    <button class="btn" id="waBtn" title="Rechnung kopieren und in WhatsApp einfügen">📋 Für WhatsApp kopieren</button>
     <button class="btn" id="neuBtn">Neue leere Rechnung</button>
     <span class="folder" id="folderInfo"></span>
   </div>
@@ -357,6 +359,13 @@ nav button.on .todo{background:#fde047}
 <div style="max-height:60vh;overflow:auto;margin-top:8px"><table class="list" id="impTab"></table></div>
 <div class="bar" style="justify-content:space-between;margin-top:14px"><label class="chk"><input type="checkbox" id="impAlle" checked> alle markieren</label><span><button class="btn" id="impNo">Abbrechen</button> <button class="btn pri" id="impYes">Übernehmen</button></span></div></div></div>
 <input type="file" id="impFiles" accept="application/pdf,.pdf" multiple hidden>
+<div class="modal" id="waModal"><div class="mbox" style="white-space:normal">
+  <h2 id="waTitle" style="margin:0 0 8px;font-size:17px"></h2>
+  <div id="waStatus" class="warn"></div>
+  <div id="waSeiten"></div>
+  <p class="info" id="waHint"></p>
+  <div class="bar" style="margin-top:14px"><button class="btn" id="waShare">PDF teilen</button><button class="btn" id="waClose" style="margin-left:auto">Schließen</button></div>
+</div></div>
 <div class="modal" id="mailModal"><div class="mbox" style="white-space:normal;max-width:620px"><h3 style="margin:0 0 8px" id="mlTitle">Rechnung per E-Mail</h3>
 <label>An<input id="mlTo" type="email" placeholder="E-Mail des Kunden"></label>
 <label style="margin-top:6px">Betreff<input id="mlSub"></label>
@@ -32065,7 +32074,7 @@ function renderToggles() {
   sh('finRow', !E); sh('ausstRow', !E); sh('ustidBox', !E);
   $('kundeH').textContent = E ? 'Eigentümer des Fahrzeugs (Rechnungsempfänger)' : 'Käufer';
   const vOpt = $('zahlart').querySelector('option[value=verrechnet]'); vOpt.hidden = !E; vOpt.disabled = !E;
-  sh('save', !P); sh('folderInfo', !P); $('nr').parentElement.style.display = P ? 'none' : '';
+  sh('save', !P); sh('waBtn', !P); sh('folderInfo', !P); $('nr').parentElement.style.display = P ? 'none' : '';
   $('druckBtn').textContent = P ? '🖨 Vertrag drucken' : '🖨 Drucken';
   $('druckBtn').classList.toggle('pri', P);
   $('neuBtn').textContent = P ? 'Formular leeren' : 'Neue leere Rechnung';
@@ -32165,7 +32174,7 @@ function renderSavedBar() {
   const mail = !v ? '○ noch nicht per Mail geschickt' : v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am);
   $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Rechnung ${esc(a.nr)} gespeichert</b> (${wer})</div>
     <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'} &nbsp;·&nbsp; ${mail}</div>
-    <div>Sie bleibt hier offen, bis du auf „Neue leere Rechnung“ drückst. <button class="btn sm" id="sbKopie">Diese Rechnung kopieren</button></div></div>`;
+    <div>Sie bleibt hier offen, bis du auf „Neue leere Rechnung“ drückst. <button class="btn sm" id="sbKopie">Als Vorlage für eine neue Rechnung</button></div></div>`;
   $('sbKopie').onclick = () => kopieren(a.id);
 }
 
@@ -32465,7 +32474,7 @@ async function onSave() {
     if (alt && alt.versendet && !alt.storno) {
       const mAlt = RS.calc(alt, S);
       if (mAlt.brutto !== m.brutto || alt.typ !== rec.typ) {
-        const ok = await ask(`Rechnung ${alt.nr} wurde am ${RS.dateShort(alt.versendet.am)} schon verschickt, und du hast den Betrag oder die Steuerart geändert.\n\nDafür bitte nicht die Rechnung ändern, sondern im Archiv „Storno“ drücken und eine neue Rechnung schreiben (Knopf „Kopieren“).\n\nTrotzdem speichern?`);
+        const ok = await ask(`Rechnung ${alt.nr} wurde am ${RS.dateShort(alt.versendet.am)} schon verschickt, und du hast den Betrag oder die Steuerart geändert.\n\nDafür bitte nicht die Rechnung ändern, sondern im Archiv „Storno“ drücken und eine neue Rechnung schreiben (Knopf „Als Vorlage“).\n\nTrotzdem speichern?`);
         if (!ok) return;
       }
     }
@@ -32682,11 +32691,11 @@ function openInv(id) {
   show('neu'); fill(); changed();
 }
 
-/* ---------- Rechnung kopieren ---------- */
+/* ---------- Rechnung als Vorlage ---------- */
 // Neue Rechnung aus einer gespeicherten: neue Nummer, heutiges Datum. Das Original bleibt unverändert.
 async function kopieren(id) {
   const a = ARCHIV.find(x => x.id === id); if (!a) return;
-  if (inv && !istLeer(inv) && !istGespeichert() && !(await ask(`Im Formular stehen Eingaben, die noch nicht gespeichert sind.\n\nVerwerfen und Rechnung ${a.nr} kopieren?`))) return;
+  if (inv && !istLeer(inv) && !istGespeichert() && !(await ask(`Im Formular stehen Eingaben, die noch nicht gespeichert sind.\n\nVerwerfen und Rechnung ${a.nr} als Vorlage nehmen?`))) return;
   const k = norm(JSON.parse(JSON.stringify(a))), d = RS.todayISO();
   // Verlauf des Originals gehört nicht in die neue Rechnung (gedruckt, verschickt, Nachweise, Storno, Import)
   for (const x of ['aufgaben', 'versendet', 'nachweise', 'storno', 'storniertDurch', 'importiert', 'gespeichert', 'summe', 'kautionBetragC', 'korrektur', 'nrAuto']) delete k[x];
@@ -32698,14 +32707,14 @@ async function kopieren(id) {
   inv = k; editingId = null;
   $('cpSuch').value = ''; $('cpListe').classList.remove('on');
   show('neu'); fill(); changed(); window.scrollTo(0, 0);
-  toast(`Rechnung ${a.nr} kopiert. Neue Nummer: ${inv.nr}.`, 5000);
+  toast(`Neue Rechnung ${inv.nr} nach der Vorlage ${a.nr} angelegt.`, 5000);
 }
 function renderKopieInfo() {
   const v = inv && !editingId && inv.kopieVon;
   if (!v) { $('cpInfo').innerHTML = ''; return; }
   const zurueck = (v.fin || v.km) && !inv.fz.fin && !inv.fz.km;
   $('cpInfo').innerHTML = `<div class="warn" style="background:#dbeafe;border-color:#93c5fd;color:#1e3a8a;margin:10px 0 0">
-    <div><b>Kopie von ${esc(v.nr)}, neue Nummer ${esc(inv.nr)}.</b> Das Original bleibt unverändert. Bitte Käufer, Auto und Preis prüfen.${v.texte ? ' Deine geänderten Texte wurden nicht mitkopiert, es gelten die Standardtexte.' : ''}</div>
+    <div><b>Neue Rechnung ${esc(inv.nr)} nach der Vorlage ${esc(v.nr)}.</b> Das Original bleibt unverändert. Bitte Käufer, Auto und Preis prüfen.${v.texte ? ' Deine geänderten Texte wurden nicht übernommen, es gelten die Standardtexte.' : ''}</div>
     ${zurueck ? '<div>FIN und Kilometerstand sind leer, damit nicht das falsche Auto auf der Rechnung steht. <button class="btn sm" id="cpFin">Gleiches Auto: FIN und km übernehmen</button></div>' : ''}</div>`;
   if (zurueck) $('cpFin').onclick = () => { inv.fz.fin = v.fin; inv.fz.km = v.km; $('fz_fin').value = v.fin; $('fz_km').value = v.km; changed(); };
 }
@@ -32715,7 +32724,7 @@ function renderKopieListe() {
     const t = [a.nr, a.kunde.name, a.kunde.firma, a.kunde.land, a.fz.marke, a.fz.modell, a.fz.fin].join(' ').toLowerCase();
     return w.every(x => t.includes(x));
   });
-  $('cpListe').innerHTML = l.slice(0, 8).map(a => `<button data-id="${esc(a.id)}"><b>${esc(a.nr)}</b><span>${esc(a.kunde.firma || a.kunde.name)}<br><small class="info">${esc([a.fz.marke, a.fz.modell].filter(Boolean).join(' '))} · ${RS.dateShort(a.datum)} · ${RS.eur(a.summe || 0)}</small></span><i>Kopieren</i></button>`).join('')
+  $('cpListe').innerHTML = l.slice(0, 8).map(a => `<button data-id="${esc(a.id)}"><b>${esc(a.nr)}</b><span>${esc(a.kunde.firma || a.kunde.name)}<br><small class="info">${esc([a.fz.marke, a.fz.modell].filter(Boolean).join(' '))} · ${RS.dateShort(a.datum)} · ${RS.eur(a.summe || 0)}</small></span><i>Als Vorlage</i></button>`).join('')
     + (l.length > 8 ? `<div class="info">${l.length - 8} weitere, bitte genauer suchen.</div>` : '') || '<div class="info">Keine gespeicherte Rechnung gefunden.</div>';
   $('cpListe').classList.add('on');
 }
@@ -32781,9 +32790,10 @@ function renderArchiv() {
     <td>
       ${a.versendet ? `<span class="pill p-ok" title="an ${esc(a.versendet.an || '')}">✉ ${RS.dateShort(a.versendet.am)}</span>` : ''}
       ${a.importiert ? `<span class="pill p-keep" title="${esc(a.importiert.datei || '')}">importiert</span>` : `<button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>`}
-      <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit denselben Daten, neuer Nummer und heutigem Datum">Kopieren</button>
+      <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit denselben Daten, neuer Nummer und heutigem Datum">Als Vorlage</button>
       ${a.importiert ? '' : `<button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>`}
       <button class="btn sm" data-a="mail" data-id="${a.id}" title="Rechnung als PDF per E-Mail an den Kunden">📧 Mail</button>
+      <button class="btn sm" data-a="wa" data-id="${a.id}" title="Rechnung kopieren und in WhatsApp einfügen">📋 WhatsApp</button>
       <button class="btn sm" data-a="nwadd" data-id="${a.id}" title="Foto der Papiere oder Ausfuhrnachweis ablegen">📎 Nachweis</button>
       <button class="btn sm" data-a="del" data-id="${a.id}" title="Nur für Testbelege">🗑</button>
       ${!a.storno && !a.storniertDurch && a.belegart !== 'pkv' ? `<button class="btn sm" data-a="storno" data-id="${a.id}">Storno</button>${a.belegart === 'vermittlung' || a.belegart === 'provision' ? '' : `<button class="btn sm" data-a="gs" data-id="${a.id}">Gutschrift</button>`}` : ''}
@@ -32795,12 +32805,13 @@ $('liste').onclick = async e => {
   const b = e.target.closest('button,a[data-a]'); if (!b) return;
   if (b.tagName === 'A') e.preventDefault();
   const a = ARCHIV.find(x => x.id === b.dataset.id); if (!a) return;
-  if (a.demo && ['files', 'nwadd', 'storno', 'gs', 'back', 'keep', 'copy', 'reopen'].includes(b.dataset.a)) { toast('Das ist nur ein Beispiel zum Anschauen. Mit echten Rechnungen funktioniert dieser Knopf.'); return; }
+  if (a.demo && ['wa', 'files', 'nwadd', 'storno', 'gs', 'back', 'keep', 'copy', 'reopen'].includes(b.dataset.a)) { toast('Das ist nur ein Beispiel zum Anschauen. Mit echten Rechnungen funktioniert dieser Knopf.'); return; }
   if (a.demo && b.dataset.a === 'del') { ARCHIV = ARCHIV.filter(x => x.id !== a.id); renderArchiv(); return; }
   if (b.dataset.a === 'open') openInv(a.id);
   if (b.dataset.a === 'copy') await kopieren(a.id);
   if (b.dataset.a === 'files') report(await saveAll(a));
   if (b.dataset.a === 'mail') await mailDialog(a);
+  if (b.dataset.a === 'wa') await waDialog(a);
   if (b.dataset.a === 'back') await kautionErstatten(a);
   if (b.dataset.a === 'storno') await stornieren(a);
   if (b.dataset.a === 'gs') openGutschrift(a);
@@ -33053,15 +33064,80 @@ async function findeOriginal(name) {
   for (const d of [extraDirs.PDF, dirHandle]) { if (!d) continue; try { if (await permOk(d)) { const f = await suche(d, 0); if (f) return f; } } catch { /* */ } }
   return null;
 }
+// PDFs einer Rechnung (Original bei importierten, sonst frisch erzeugt, mit Kaution falls vorhanden)
+async function belegPdfs(a, m) {
+  if (a.importiert) { const f = await findeOriginal(a.importiert.datei); if (f) return [new File([f], f.name, { type: 'application/pdf' })]; }
+  const l = [new File([await pdfBlob(RS.buildInvoicePdf(m, S, ICONS, AGB))], dateiBase(a) + '.pdf', { type: 'application/pdf' })];
+  if (m.kautionAn) l.push(new File([await pdfBlob(RS.buildKautionPdf(m, S, ICONS))], RS.fileBase({ ...a, nr: m.kautionNr }) + ' Kaution.pdf', { type: 'application/pdf' }));
+  return l;
+}
+/* ---------- Für WhatsApp kopieren ---------- */
+// Die gespeicherten PDF-Dateien nehmen, damit alte Rechnungen genau so verschickt werden, wie sie abgelegt sind (z. B. frühere Firmenadresse)
+async function gespeichertePdfs(a) {
+  const l = await belegPdfs(a, RS.calc(a, S));
+  if (a.importiert) return l;
+  return Promise.all(l.map(async f => { const g = await findeOriginal(f.name); return g ? new File([g], f.name, { type: 'application/pdf' }) : f; }));
+}
+// Der Browser darf keine PDF-Datei in die Zwischenablage legen, nur PNG und immer nur ein Bild. Darum Seite für Seite als Bild.
+const istMac = /Mac/.test(navigator.platform) && !isMobile, EINF = istMac ? '⌘ + V' : 'Strg + V';
+let waLauf = 0, waFiles = [];
+async function pdfSeiten(files) {
+  const lib = await getPdfjs(), out = [];
+  for (const [fi, f] of files.entries()) {
+    const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+    for (let n = 1; n <= doc.numPages; n++) out.push({ doc, n, name: fi ? 'Kaution' + (doc.numPages > 1 ? ', Seite ' + n : '') : n === 1 ? 'Seite 1 (Rechnung)' : 'Seite ' + n });
+  }
+  return out;
+}
+async function seiteAlsPng(s) {
+  const page = await s.doc.getPage(s.n), v1 = page.getViewport({ scale: 1 }), v = page.getViewport({ scale: 2400 / Math.max(v1.width, v1.height) });
+  const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: x, viewport: v }).promise;
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Bild konnte nicht erzeugt werden')), 'image/png'));
+}
+function waStatus(t, ok) { const e = $('waStatus'); e.innerHTML = t; e.style.cssText = ok ? 'background:#dcfce7;border-color:#86efac;color:#14532d' : ''; }
+async function waDialog(a) {
+  const lauf = ++waLauf, alt = () => lauf !== waLauf;
+  waFiles = [];
+  $('waTitle').textContent = `Rechnung ${a.nr} für WhatsApp`;
+  waStatus('Rechnung wird kopiert …'); $('waSeiten').innerHTML = ''; $('waShare').style.display = 'none';
+  $('waHint').textContent = 'Kopiert wird ein Bild der Seite, keine PDF-Datei. Browser erlauben das Kopieren von PDF-Dateien nicht.';
+  $('waModal').classList.add('on');
+  try {
+    // ClipboardItem bekommt ein Versprechen, damit der Klick als Erlaubnis noch gilt, während das Bild entsteht
+    const seiten = (async () => { const f = await gespeichertePdfs(a); if (!alt()) waFiles = f; return pdfSeiten(f); })();
+    const fertig = new Set();
+    const kopiere = async i => {
+      waStatus('Wird kopiert …');
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': seiten.then(l => seiteAlsPng(l[i])) })]);
+        if (alt()) return;
+        const l = await seiten, b = $('waSeiten').querySelectorAll('button')[i];
+        waStatus(`<b>✓ ${esc(l[i].name)} kopiert.</b> Jetzt in WhatsApp den Chat öffnen und <b>${EINF}</b> drücken.`, true);
+        fertig.add(i); if (b) b.textContent = '✓ Nochmal kopieren';
+      } catch (e) { console.warn(e); if (!alt()) waStatus('Automatisch kopieren hat nicht geklappt. Drück unten auf „Kopieren“.'); }
+    };
+    const erste = kopiere(0), l = await seiten;
+    if (alt()) return;
+    $('waSeiten').innerHTML = l.map((s, i) => `<div class="fileRow"><span>${esc(s.name)}</span><button class="btn sm pri" data-i="${i}">${fertig.has(i) ? '✓ Nochmal kopieren' : 'Kopieren'}</button></div>`).join('');
+    $('waSeiten').onclick = e => { const b = e.target.closest('button'); if (b) kopiere(Number(b.dataset.i)); };
+    // WhatsApp für Mac bietet sich im Teilen-Menü nicht an, darum dort kein Knopf
+    if (!istMac && navigator.canShare && navigator.canShare({ files: waFiles })) $('waShare').style.display = '';
+    await erste;
+  } catch (e) { console.error(e); if (!alt()) waStatus('Das hat nicht geklappt: ' + esc(e.message)); }
+}
+$('waClose').onclick = () => { waLauf++; $('waModal').classList.remove('on'); };
+$('waShare').onclick = async () => { try { await navigator.share({ files: waFiles }); } catch (e) { if (e.name !== 'AbortError') toast('Teilen nicht möglich: ' + e.message, 6000); } };
+$('waBtn').onclick = async () => {
+  if (istLeer(inv)) { toast('Das Formular ist leer, es gibt nichts zu kopieren. Gespeicherte Rechnungen findest du im Archiv.', 6000); return; }
+  if (!istGespeichert()) { if (!(await ask('Dieser Stand ist noch nicht gespeichert.\n\nJetzt speichern und dann für WhatsApp kopieren?'))) return; await onSave(); if (!istGespeichert()) return; }
+  await waDialog(JSON.parse(JSON.stringify({ ...inv, id: editingId })));
+};
 async function mailDialog(a) {
   if (S.gClient) ladeGis().catch(() => {});   // vorab laden, damit beim Senden nichts mehr wartet
   const F = S.firma, m = RS.calc(a, S); mlRec = a;
-  mlAnh = [];
-  if (a.importiert) { const f = await findeOriginal(a.importiert.datei); if (f) mlAnh.push(new File([f], f.name, { type: 'application/pdf' })); }
-  if (!mlAnh.length) {
-    mlAnh.push(new File([await pdfBlob(RS.buildInvoicePdf(m, S, ICONS, AGB))], dateiBase(a) + '.pdf', { type: 'application/pdf' }));
-    if (m.kautionAn) mlAnh.push(new File([await pdfBlob(RS.buildKautionPdf(m, S, ICONS))], RS.fileBase({ ...a, nr: m.kautionNr }) + ' Kaution.pdf', { type: 'application/pdf' }));
-  }
+  mlAnh = await belegPdfs(a, m);
   const art = a.belegart === 'pkv' ? 'den Kaufvertrag' : a.storno ? (a.storno.art === 'storno' ? 'die Stornorechnung' : 'die Gutschrift') : a.belegart === 'vermittlung' ? 'die Vermittlungsrechnung' : a.belegart === 'provision' ? 'unsere Rechnung über die Vermittlungsprovision' : 'unsere Rechnung';
   $('mlTitle').textContent = `Rechnung ${a.nr} per E-Mail`;
   $('mlTo').value = a.kunde.email || '';
@@ -33228,7 +33304,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1798717397612';
+const BUILD = '1798718048923';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
