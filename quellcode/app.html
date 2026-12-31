@@ -364,7 +364,7 @@ nav button.on .todo{background:#fde047}
   <div id="waStatus" class="warn"></div>
   <div id="waSeiten"></div>
   <p class="info" id="waHint"></p>
-  <div class="bar" style="margin-top:14px"><button class="btn" id="waShare">PDF teilen</button><button class="btn" id="waClose" style="margin-left:auto">Schließen</button></div>
+  <div class="bar" style="margin-top:14px"><button class="btn pri" id="waPdf">PDF nochmal kopieren</button><button class="btn" id="waShare">PDF teilen</button><button class="btn" id="waClose" style="margin-left:auto">Schließen</button></div>
 </div></div>
 <div class="modal" id="mailModal"><div class="mbox" style="white-space:normal;max-width:620px"><h3 style="margin:0 0 8px" id="mlTitle">Rechnung per E-Mail</h3>
 <label>An<input id="mlTo" type="email" placeholder="E-Mail des Kunden"></label>
@@ -1500,6 +1500,19 @@ async function gespeichertePdfs(a) {
 // Der Browser darf keine PDF-Datei in die Zwischenablage legen, nur PNG und immer nur ein Bild. Darum Seite für Seite als Bild.
 const istMac = /Mac/.test(navigator.platform) && !isMobile, EINF = istMac ? '⌘ + V' : 'Strg + V';
 let waLauf = 0, waFiles = [];
+// Hilfsprogramm auf diesem Gerät (Ordner helfer/): azm-rechnung://copy?f=… legt die gespeicherte PDF-Datei in die Zwischenablage
+{ const h = new URLSearchParams(location.search).get('pdfhelfer'); if (h !== null) { LS.set('rs_pdfHelfer', h === '1'); history.replaceState(null, '', location.pathname); } }
+const pdfNamen = a => {
+  if (a.importiert) return [a.importiert.datei];
+  const m = RS.calc(a, S), l = [dateiBase(a) + '.pdf'];
+  if (m.kautionAn) l.push(RS.fileBase({ ...a, nr: m.kautionNr }) + ' Kaution.pdf');
+  return l;
+};
+function pdfKopieren(a) {
+  const l = document.createElement('a'); l.href = 'azm-rechnung://copy?' + pdfNamen(a).map(n => 'f=' + encodeURIComponent(n)).join('&');
+  document.body.appendChild(l); l.click(); l.remove();
+  waStatus(`<b>PDF wird kopiert.</b> Jetzt in WhatsApp den Chat öffnen und <b>${EINF}</b> drücken. Falls Chrome fragt, bitte „Öffnen“ erlauben.`, true);
+}
 async function pdfSeiten(files) {
   const lib = await getPdfjs(), out = [];
   for (const [fi, f] of files.entries()) {
@@ -1523,6 +1536,9 @@ async function waDialog(a) {
   waStatus('Rechnung wird kopiert …'); $('waSeiten').innerHTML = ''; $('waShare').style.display = 'none';
   $('waHint').textContent = 'Kopiert wird ein Bild der Seite, keine PDF-Datei. Browser erlauben das Kopieren von PDF-Dateien nicht.';
   $('waModal').classList.add('on');
+  const helfer = LS.get('rs_pdfHelfer', false);
+  $('waPdf').style.display = helfer ? '' : 'none'; $('waPdf').onclick = () => pdfKopieren(a);
+  if (helfer) { $('waHint').textContent = 'Kopiert wird die gespeicherte PDF-Datei mit allen Seiten. Darüber kannst du einzelne Seiten auch als Bild kopieren.'; pdfKopieren(a); }
   try {
     // ClipboardItem bekommt ein Versprechen, damit der Klick als Erlaubnis noch gilt, während das Bild entsteht
     const seiten = (async () => { const f = await gespeichertePdfs(a); if (!alt()) waFiles = f; return pdfSeiten(f); })();
@@ -1537,9 +1553,9 @@ async function waDialog(a) {
         fertig.add(i); if (b) b.textContent = '✓ Nochmal kopieren';
       } catch (e) { console.warn(e); if (!alt()) waStatus('Automatisch kopieren hat nicht geklappt. Drück unten auf „Kopieren“.'); }
     };
-    const erste = kopiere(0), l = await seiten;
+    const erste = helfer ? null : kopiere(0), l = await seiten;
     if (alt()) return;
-    $('waSeiten').innerHTML = l.map((s, i) => `<div class="fileRow"><span>${esc(s.name)}</span><button class="btn sm pri" data-i="${i}">${fertig.has(i) ? '✓ Nochmal kopieren' : 'Kopieren'}</button></div>`).join('');
+    $('waSeiten').innerHTML = l.map((s, i) => `<div class="fileRow"><span>${esc(s.name)}</span><button class="btn sm${helfer ? '' : ' pri'}" data-i="${i}">${fertig.has(i) ? '✓ Nochmal kopieren' : helfer ? 'Als Bild kopieren' : 'Kopieren'}</button></div>`).join('');
     $('waSeiten').onclick = e => { const b = e.target.closest('button'); if (b) kopiere(Number(b.dataset.i)); };
     // WhatsApp für Mac bietet sich im Teilen-Menü nicht an, darum dort kein Knopf
     if (!istMac && navigator.canShare && navigator.canShare({ files: waFiles })) $('waShare').style.display = '';
