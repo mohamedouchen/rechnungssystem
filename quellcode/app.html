@@ -158,7 +158,6 @@ nav button.on .todo{background:#fde047}
     <div class="info" id="bstInfo" style="margin-bottom:8px"></div>
     <div class="row">
       <label class="c12">Bekannte Mängel und Unfallschäden<textarea id="bst_maengel" placeholder="z. B. Kratzer Stoßstange hinten, reparierter Heckschaden 2023. Gibt es keine: keine bekannt"></textarea></label>
-      <label class="c6">Abholung bis (leer = 8 Tage nach Bescheid)<input id="bst_abholBis" type="date"></label>
       <label class="c6" id="bstRueckBox">Rücktransport bei Widerruf, höchstens ca. (€)<input id="bst_rueck" inputmode="decimal" placeholder="leer = du zahlst den Rücktransport"></label>
     </div>
   </div>
@@ -493,7 +492,7 @@ const FIELDS = { nr: 'nr', datum: 'datum', lieferdatum: 'lieferdatum', zahlart: 
   vk_name: 'verkaeufer.name', vk_strasse: 'verkaeufer.strasse', vk_plzort: 'verkaeufer.plzort', vk_ausweis: 'verkaeufer.ausweis', vk_tel: 'verkaeufer.tel',
   pk_kennzeichen: 'pkv.kennzeichen', pk_hu: 'pkv.hu', pk_zb2: 'pkv.zb2', pk_schluessel: 'pkv.schluessel', pk_uebergabe: 'pkv.uebergabe', pk_unfall: 'pkv.unfall', pk_ort: 'pkv.ort' };
 const BELEG = { rechnung: 'Rechnung', bestellung: 'Bestellung', vermittlung: 'Vermittlung', provision: 'Provision Eigentümer', pkv: 'Privatkaufvertrag' };
-function norm(o) { o.belegart = o.belegart || 'rechnung'; o.verkaeufer = o.verkaeufer || {}; o.pkv = o.pkv || {}; if (o.provision == null) o.provision = ''; if (o.belegart === 'bestellung') o.bst = { abschluss: 'vorort', abholBis: '', maengel: '', rueck: '', ...(o.bst || {}) }; return o; }
+function norm(o) { o.belegart = o.belegart || 'rechnung'; o.verkaeufer = o.verkaeufer || {}; o.pkv = o.pkv || {}; if (o.provision == null) o.provision = ''; if (o.belegart === 'bestellung') o.bst = { abschluss: 'vorort', maengel: '', rueck: '', ...(o.bst || {}) }; return o; }
 const getP = (o, p) => p.split('.').reduce((a, k) => a && a[k], o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
 
@@ -501,7 +500,7 @@ function fill() {
   norm(inv);
   for (const [id, p] of Object.entries(FIELDS)) $(id).value = getP(inv, p) ?? '';
   $('hinweisUnfall').checked = !!inv.hinweisUnfall;
-  for (const k of ['maengel', 'abholBis', 'rueck']) $('bst_' + k).value = (inv.bst || {})[k] || '';
+  for (const k of ['maengel', 'rueck']) $('bst_' + k).value = (inv.bst || {})[k] || '';
   $('ka_an').checked = !!inv.kaution.an;
   if (!inv.sprache) $('sprache').value = 'de';
   $('grundBox').style.display = inv.storno && inv.storno.art === 'gutschrift' ? '' : 'none';
@@ -572,7 +571,7 @@ function onBeleg(b) {
   else if (inv.texte && Object.keys(inv.texte).length) inv.texte = {};
   inv.belegart = b;
   if (b === 'bestellung') {
-    norm(inv); inv.bst = { abschluss: inv.bst.abschluss, abholBis: inv.bst.abholBis, maengel: inv.bst.maengel, rueck: inv.bst.rueck };
+    norm(inv); inv.bst = { abschluss: inv.bst.abschluss, maengel: inv.bst.maengel, rueck: inv.bst.rueck };
     // aus einer gespeicherten Rechnung heraus: neue Bestellung, die Rechnung bleibt unverändert im Archiv
     if (editingId) { inv.datum = $('datum').value = RS.todayISO(); inv.datumAuto = true; }
     if (editingId || ARCHIV.some(a => a.pfId && a.pfId === inv.pfId)) delete inv.pfId;
@@ -639,7 +638,7 @@ function autoKaution() {
 function belegInhalt(o) {
   const x = norm(JSON.parse(JSON.stringify(o))), k = x.kaution || {};
   return JSON.stringify([x.nr, x.datum, x.lieferdatum, x.typ, x.kundentyp, x.preisModus, x.kunde, x.fz, x.extras || [], k.an ? [k.betrag, String(k.fristTage)] : 0, x.zahlart, x.anzahlung || '',
-    !!x.hinweisUnfall, x.bemerkung || '', x.sprache || 'de', x.belegart, x.provision, x.verkaeufer, x.texte || {}, x.storno || null, x.belegart === 'bestellung' ? [x.bst.abschluss, x.bst.abholBis, x.bst.maengel, x.bst.rueck] : 0]);
+    !!x.hinweisUnfall, x.bemerkung || '', x.sprache || 'de', x.belegart, x.provision, x.verkaeufer, x.texte || {}, x.storno || null, x.belegart === 'bestellung' ? [x.bst.abschluss, x.bst.maengel, x.bst.rueck] : 0]);
 }
 const offenerBeleg = () => inv.belegart === 'bestellung' ? BESTELLUNGEN.find(p => p.id === inv.pfId) || null : (editingId && ARCHIV.find(a => a.id === editingId)) || null;
 const istGespeichert = () => { const a = offenerBeleg(); return !!a && belegInhalt(a) === belegInhalt(inv); };
@@ -1578,7 +1577,7 @@ $('preismodus').onclick = e => { const b = e.target.closest('button'); if (!b) r
 $('laender').innerHTML = ['Deutschland', ...RS.EU, ...RS.DRITTLAND].map(l => `<option value="${l}">`).join('');
 
 $('bstWo').onclick = e => { const b = e.target.closest('button'); if (!b) return; inv.bst.abschluss = b.dataset.w; renderToggles(); changed(); };
-for (const k of ['maengel', 'abholBis', 'rueck']) $('bst_' + k).addEventListener('input', () => { norm(inv).bst[k] = $('bst_' + k).value; changed(); });
+for (const k of ['maengel', 'rueck']) $('bst_' + k).addEventListener('input', () => { norm(inv).bst[k] = $('bst_' + k).value; changed(); });
 for (const [id, p] of Object.entries(FIELDS)) {
   $(id).addEventListener('input', () => {
     let v = $(id).value;

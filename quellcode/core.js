@@ -358,9 +358,6 @@ function calcBestellung(inv, S) {
     bar: ['Zahlung in bar bei Übergabe des Fahrzeugs.' + (anz ? ' ' + kt[0] : ''), 'Paiement en espèces à la remise du véhicule.' + (anz ? ' ' + kt[1] : ''), 'Payment in cash on handover of the vehicle.' + (anz ? ' ' + kt[2] : '')],
     karte: ['Zahlung per Karte bei Übergabe des Fahrzeugs.' + (anz ? ' ' + kt[0] : ''), 'Paiement par carte à la remise du véhicule.' + (anz ? ' ' + kt[1] : ''), 'Payment by card on handover of the vehicle.' + (anz ? ' ' + kt[2] : '')] }[za];
   add('zahlung', 'Zahlung', anzT[0] + Z[0], { fr: anzT[1] + Z[1], en: anzT[2] + Z[2] });
-  const bis = b.abholBis ? dateShort(b.abholBis) : '';
-  add('abholung', 'Abholung', bis ? `Der Käufer holt das Fahrzeug bis spätestens ${bis} beim Verkäufer ab.` : 'Der Käufer holt das Fahrzeug innerhalb von 8 Tagen ab, nachdem der Verkäufer die Bereitstellung mitgeteilt hat.',
-    { fr: bis ? `L’acheteur retire le véhicule chez le vendeur au plus tard le ${bis}.` : 'L’acheteur retire le véhicule dans les 8 jours suivant l’avis de mise à disposition.', en: bis ? `The buyer collects the vehicle from the seller by ${bis} at the latest.` : 'The buyer collects the vehicle within 8 days of being notified that it is ready.' });
   add('bindung', 'Bindung', `Der Käufer ist an diese Bestellung ${BINDUNG_TAGE} Tage gebunden. Der Kaufvertrag kommt zustande, wenn der Verkäufer die Bestellung innerhalb dieser Frist unterschreibt, in Textform (z. B. per E-Mail oder WhatsApp) bestätigt oder das Fahrzeug übergibt.`,
     { fr: `L’acheteur est lié par cette commande pendant ${BINDUNG_TAGE} jours. Le contrat de vente est conclu lorsque le vendeur, dans ce délai, signe la commande, la confirme par écrit (p. ex. par e-mail ou WhatsApp) ou remet le véhicule.`, en: `The buyer is bound by this order for ${BINDUNG_TAGE} days. The purchase contract is concluded when, within this period, the seller signs the order, confirms it in text form (e.g. by e-mail or WhatsApp) or hands over the vehicle.` });
   const wr = m.widerruf ? [' Das gesetzliche Widerrufsrecht bleibt davon unberührt.', ' Le droit légal de rétractation n’en est pas affecté.', ' The statutory right of withdrawal remains unaffected.'] : ['', '', ''];
@@ -368,8 +365,8 @@ function calcBestellung(inv, S) {
     { fr: `Si, après la conclusion du contrat, l’acheteur ne prend pas livraison du véhicule malgré un délai supplémentaire raisonnable et que le vendeur demande des dommages-intérêts, ceux-ci s’élèvent à ${SCHADEN_PROZENT} % du prix de vente, soit ${eur(m.schaden)}. Le montant est plus élevé si le vendeur prouve un préjudice supérieur. Il est réduit ou supprimé si l’acheteur prouve un préjudice inférieur ou l’absence de préjudice.${anz ? ' L’acompte versé est imputé sur les dommages-intérêts et le solde est remboursé.' : ''}${wr[1]}`,
       en: `If, after conclusion of the contract, the buyer fails to take delivery despite a reasonable additional period and the seller claims damages, these amount to ${SCHADEN_PROZENT} % of the purchase price, here ${eur(m.schaden)}. The amount is higher if the seller proves greater damage. It is lower or does not apply if the buyer proves that less damage or no damage at all was incurred.${anz ? ' A down payment already made is set off against the damages and any remainder is refunded.' : ''}${wr[2]}` });
   // neben der Pauschale nur, was das Gesetz ohnehin gibt (§§ 280, 286, 288, 304 BGB); nichts doppelt, sonst kippt die Pauschale
-  add('verzug', 'Verzug', 'Zahlt der Käufer nicht rechtzeitig oder holt er das Fahrzeug nicht rechtzeitig ab, schuldet er nach den gesetzlichen Voraussetzungen zusätzlich Verzugszinsen und den Ersatz der erforderlichen Kosten für Unterstellung und Rechtsverfolgung, soweit sie nicht schon durch den Schadensersatz abgegolten sind.',
-    { fr: 'En cas de retard de paiement ou d’enlèvement, l’acheteur doit en outre, dans les conditions légales, les intérêts de retard et les frais nécessaires de garde et de recouvrement, dans la mesure où ils ne sont pas déjà couverts par les dommages-intérêts.', en: 'If the buyer pays or collects late, the buyer also owes, subject to the statutory requirements, default interest and the necessary costs of storage and legal enforcement, insofar as these are not already covered by the damages.' });
+  add('verzug', 'Verzug', 'Zahlt der Käufer nicht rechtzeitig oder nimmt er das Fahrzeug nicht rechtzeitig ab, schuldet er nach den gesetzlichen Voraussetzungen zusätzlich Verzugszinsen und den Ersatz der erforderlichen Kosten für Unterstellung und Rechtsverfolgung, soweit sie nicht schon durch den Schadensersatz abgegolten sind.',
+    { fr: 'En cas de retard de paiement ou de prise de livraison, l’acheteur doit en outre, dans les conditions légales, les intérêts de retard et les frais nécessaires de garde et de recouvrement, dans la mesure où ils ne sont pas déjà couverts par les dommages-intérêts.', en: 'If the buyer pays or takes delivery late, the buyer also owes, subject to the statutory requirements, default interest and the necessary costs of storage and legal enforcement, insofar as these are not already covered by the damages.' });
   // Rechtswahl: UN-Kaufrecht gilt sonst bei ausländischen Firmen; bei Verbrauchern bleibt der Schutz des Heimatlands (Art. 6 Rom I, EuGH C-191/15), ein Gerichtsstand geht dort nicht
   const inland = T.region === 'inland';
   if (privat && !inland) add('recht', 'Recht', 'Es gilt deutsches Recht unter Ausschluss des UN-Kaufrechts. Zwingende Vorschriften zum Schutz der Verbraucher in dem Staat, in dem der Käufer seinen gewöhnlichen Aufenthalt hat, bleiben unberührt.',
@@ -394,9 +391,9 @@ function calcBestellung(inv, S) {
   return m;
 }
 
-// AGB als Anlage der Bestellung: gleiche AGB, aber passend zur Bestellung (sonst widersprechen sich 15 % und 10 %)
+// AGB als Anlage der Bestellung: gleiche AGB, aber mit Wortlaut passend zur Bestellung. Die 10 % stehen in agb.json und in SCHADEN_PROZENT, beide zusammen ändern.
 function agbBestellung(agb) {
-  const R = [['schriftlich bestätigt hat', 'in Textform bestätigt hat'], ['beträgt dieser 15% des', `beträgt dieser ${SCHADEN_PROZENT}% des`], ['oder der Käufer einen geringeren Schaden nachweist.', 'oder der Käufer einen geringeren oder keinen Schaden nachweist.'],
+  const R = [['schriftlich bestätigt hat', 'in Textform bestätigt hat'], 
     ['wenn dies auf der Rechnung gesondert vereinbart ist', 'wenn dies gesondert vereinbart ist'], ['(in diesem Abschnitt und auf der Rechnung)', '(in diesem Abschnitt, in der Bestellung und auf der Rechnung)']];
   return agb.map(p => ({ ...p, t: R.reduce((t, [a, b]) => t.replace(a, b), p.t) }));
 }
@@ -457,8 +454,8 @@ function buildBestellungPdf(m, S, icons, agb) {
   const extra = [k.tel && 'Tel. ' + k.tel, k.email, k.ausweis && 'Ausweis-Nr. ' + k.ausweis, m.privat ? 'Privatperson (Verbraucher)' : 'Unternehmer'].filter(Boolean).join(' · ');
   c.push({ text: extra, fontSize: 8, color: '#444', margin: [0, 0, 0, 6] });
   c.push(pt(m.intro, 9.5, [0, 0, 0, 5]), pdfPosTabelle(m), pdfTotals(m, m.totals));
-  // zweisprachig passt nicht alles auf eine Seite: Bedingungen ab der Abholung stehen dann zusammen mit den Unterschriften auf Seite 2
-  const teil2 = G.on ? m.texte.findIndex(t => ['abholung', 'bindung', 'schaden'].includes(t.k)) : -1;
+  // zweisprachig passt nicht alles auf eine Seite: Bedingungen ab der Bindung stehen dann zusammen mit den Unterschriften auf Seite 2
+  const teil2 = G.on ? m.texte.findIndex(t => ['bindung', 'schaden'].includes(t.k)) : -1;
   m.texte.forEach((t, i) => {
     if (i === teil2) c.push(kopf(T2('Bedingungen der Bestellung', 'Conditions de la commande', 'Terms of the order'), true));
     c.push(pt(t, teil2 >= 0 && i >= teil2 ? 9.5 : fs, [0, 0, 0, teil2 >= 0 && i >= teil2 ? 6 : 2.5]));
