@@ -81,6 +81,13 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 .tx .lab b{color:var(--txt);font-weight:600}
 .tx.changed textarea{border-color:#e0a100;background:#fffbea}
 .tx .chg{color:#a16207;font-size:11.5px;margin-left:6px}
+.cpListe{display:none;margin-top:8px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.cpListe.on{display:block}
+.cpListe button{display:flex;gap:10px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--line);background:#fff;padding:8px 10px;font:inherit;color:var(--txt);text-align:left;cursor:pointer}
+.cpListe button:last-child{border-bottom:0}
+.cpListe button:hover,.cpListe button:focus{background:#eaf3fb;outline:none}
+.cpListe button>b{min-width:62px}.cpListe button>span{flex:1;min-width:0}.cpListe button>i{font-style:normal;color:var(--blue);font-weight:600;font-size:12.5px}
+.cpListe>.info{padding:8px 10px}
 .nwlist a{display:block;margin-top:6px}
 .belegart{font-size:11.5px;color:var(--mut)}
 .todo{display:inline-block;background:#facc15;color:#422006;font-weight:700;border-radius:20px;padding:1px 8px;font-size:12px;margin-left:4px}
@@ -107,6 +114,13 @@ nav button.on .todo{background:#fde047}
 <section id="v-neu" class="view on">
 <div class="grid">
 <div>
+  <div class="card" id="cpCard">
+    <h2>Rechnung kopieren</h2>
+    <input id="cpSuch" autocomplete="off" placeholder="Nr., Käufer, Auto oder FIN eintippen, z. B. 173-26 oder Sprinter">
+    <div id="cpListe" class="cpListe"></div>
+    <div id="cpInfo"></div>
+  </div>
+
   <div class="card">
     <h2>Was möchtest du erstellen?</h2>
     <div class="seg" id="belegart"><button data-b="rechnung">Rechnung</button><button data-b="vermittlung">Vermittlungsrechnung</button><button data-b="provision">Provision an Eigentümer</button><button data-b="pkv">Privatkaufvertrag</button></div>
@@ -559,6 +573,7 @@ const offenerBeleg = () => (editingId && ARCHIV.find(a => a.id === editingId)) |
 const istGespeichert = () => { const a = offenerBeleg(); return !!a && belegInhalt(a) === belegInhalt(inv); };
 const istLeer = o => ![o.kunde.name, o.kunde.firma, o.fz.marke, o.fz.modell, o.fz.fin, o.fz.preis].some(v => String(v || '').trim());
 function renderSavedBar() {
+  renderKopieInfo();
   const a = inv && offenerBeleg(), ok = !!a && istGespeichert();
   $('save').textContent = a ? 'Änderungen speichern' : 'Speichern (Word + PDF)';
   $('save').classList.toggle('pri', !ok);
@@ -569,7 +584,8 @@ function renderSavedBar() {
   const mail = !v ? '○ noch nicht per Mail geschickt' : v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am);
   $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Rechnung ${esc(a.nr)} gespeichert</b> (${wer})</div>
     <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'} &nbsp;·&nbsp; ${mail}</div>
-    <div>Sie bleibt hier offen, bis du auf „Neue Rechnung“ drückst.</div></div>`;
+    <div>Sie bleibt hier offen, bis du auf „Neue leere Rechnung“ drückst. <button class="btn sm" id="sbKopie">Diese Rechnung kopieren</button></div></div>`;
+  $('sbKopie').onclick = () => kopieren(a.id);
 }
 
 let pvTimer = null, pvUrl = null;
@@ -859,7 +875,7 @@ async function onSave() {
     if (dup && !(await ask(`Die Nummer ${inv.nr} gibt es schon (${dup.kunde.firma || dup.kunde.name}, ${RS.dateShort(dup.datum)}). Trotzdem speichern?`))) return;
     const rec = JSON.parse(JSON.stringify(inv));
     rec.id = editingId || newId();
-    delete rec.nrAuto; delete rec._kautionTouched;
+    delete rec.nrAuto; delete rec._kautionTouched; delete rec.kopieVon;
     rec.gespeichert = new Date().toISOString();
     rec.summe = m.brutto; rec.kautionBetragC = m.kautionAn ? m.kautionBetrag : 0;
     rec.kaution.an = m.kautionAn;
@@ -868,7 +884,7 @@ async function onSave() {
     if (alt && alt.versendet && !alt.storno) {
       const mAlt = RS.calc(alt, S);
       if (mAlt.brutto !== m.brutto || alt.typ !== rec.typ) {
-        const ok = await ask(`Rechnung ${alt.nr} wurde am ${RS.dateShort(alt.versendet.am)} schon verschickt, und du hast den Betrag oder die Steuerart geändert.\n\nDafür bitte nicht die Rechnung ändern, sondern im Archiv „Storno“ drücken und eine neue Rechnung schreiben (Knopf „Kopie“).\n\nTrotzdem speichern?`);
+        const ok = await ask(`Rechnung ${alt.nr} wurde am ${RS.dateShort(alt.versendet.am)} schon verschickt, und du hast den Betrag oder die Steuerart geändert.\n\nDafür bitte nicht die Rechnung ändern, sondern im Archiv „Storno“ drücken und eine neue Rechnung schreiben (Knopf „Kopieren“).\n\nTrotzdem speichern?`);
         if (!ok) return;
       }
     }
@@ -1078,14 +1094,54 @@ $('druckBtn').onclick = async () => {
 $('nurTodo').onchange = () => renderArchiv();
 
 function newInvoice() { const p = inv && inv.belegart === 'pkv', e = inv && inv.belegart === 'provision'; inv = blankInv(); if (p) { inv.belegart = 'pkv'; inv.zahlart = 'bar'; } if (e) { inv.belegart = 'provision'; inv.zahlart = 'verrechnet'; } editingId = null; fill(); changed(); }
-function openInv(id, copy) {
+function openInv(id) {
   const a = ARCHIV.find(x => x.id === id); if (!a) return;
   inv = JSON.parse(JSON.stringify(a));
-  if (copy) { editingId = null; const d = RS.todayISO(); inv.id = null; inv.nr = nextNr(d); inv.datum = d; inv.lieferdatum = d; inv.datumAuto = true; inv.kaution.status = 'offen'; delete inv.kaution.erstattetAm; inv.fz.fin = ''; inv.fz.km = ''; delete inv.storno; delete inv.storniertDurch; inv.nachweise = []; inv.texte = {}; }
-  else { editingId = id; inv.datumAuto = false; }
-  inv.kaution.manuell = true;
+  editingId = id; inv.datumAuto = false; inv.kaution.manuell = true;
   show('neu'); fill(); changed();
 }
+
+/* ---------- Rechnung kopieren ---------- */
+// Neue Rechnung aus einer gespeicherten: neue Nummer, heutiges Datum. Das Original bleibt unverändert.
+async function kopieren(id) {
+  const a = ARCHIV.find(x => x.id === id); if (!a) return;
+  if (inv && !istLeer(inv) && !istGespeichert() && !(await ask(`Im Formular stehen Eingaben, die noch nicht gespeichert sind.\n\nVerwerfen und Rechnung ${a.nr} kopieren?`))) return;
+  const k = norm(JSON.parse(JSON.stringify(a))), d = RS.todayISO();
+  // Verlauf des Originals gehört nicht in die neue Rechnung (gedruckt, verschickt, Nachweise, Storno, Import)
+  for (const x of ['aufgaben', 'versendet', 'nachweise', 'storno', 'storniertDurch', 'importiert', 'gespeichert', 'summe', 'kautionBetragC', 'korrektur', 'nrAuto']) delete k[x];
+  k.kopieVon = { nr: a.nr, fin: a.fz.fin || '', km: a.fz.km || '', texte: Object.keys(a.texte || {}).length > 0 };
+  Object.assign(k, { id: null, nr: nextNr(d), datum: d, lieferdatum: d, datumAuto: true, nachweise: [], texte: {}, anzahlung: '' });
+  k.fz.fin = ''; k.fz.km = '';
+  k.kaution = { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: false, ...(a.kaution || {}), status: 'offen' };
+  delete k.kaution.erstattetAm; delete k.kaution.frist;
+  inv = k; editingId = null;
+  $('cpSuch').value = ''; $('cpListe').classList.remove('on');
+  show('neu'); fill(); changed(); window.scrollTo(0, 0);
+  toast(`Rechnung ${a.nr} kopiert. Neue Nummer: ${inv.nr}.`, 5000);
+}
+function renderKopieInfo() {
+  const v = inv && !editingId && inv.kopieVon;
+  if (!v) { $('cpInfo').innerHTML = ''; return; }
+  const zurueck = (v.fin || v.km) && !inv.fz.fin && !inv.fz.km;
+  $('cpInfo').innerHTML = `<div class="warn" style="background:#dbeafe;border-color:#93c5fd;color:#1e3a8a;margin:10px 0 0">
+    <div><b>Kopie von ${esc(v.nr)}, neue Nummer ${esc(inv.nr)}.</b> Das Original bleibt unverändert. Bitte Käufer, Auto und Preis prüfen.${v.texte ? ' Deine geänderten Texte wurden nicht mitkopiert, es gelten die Standardtexte.' : ''}</div>
+    ${zurueck ? '<div>FIN und Kilometerstand sind leer, damit nicht das falsche Auto auf der Rechnung steht. <button class="btn sm" id="cpFin">Gleiches Auto: FIN und km übernehmen</button></div>' : ''}</div>`;
+  if (zurueck) $('cpFin').onclick = () => { inv.fz.fin = v.fin; inv.fz.km = v.km; $('fz_fin').value = v.fin; $('fz_km').value = v.km; changed(); };
+}
+function renderKopieListe() {
+  const w = $('cpSuch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const l = ARCHIV.filter(a => !a.demo && !a.storno && a.belegart !== 'pkv').filter(a => {
+    const t = [a.nr, a.kunde.name, a.kunde.firma, a.kunde.land, a.fz.marke, a.fz.modell, a.fz.fin].join(' ').toLowerCase();
+    return w.every(x => t.includes(x));
+  });
+  $('cpListe').innerHTML = l.slice(0, 8).map(a => `<button data-id="${esc(a.id)}"><b>${esc(a.nr)}</b><span>${esc(a.kunde.firma || a.kunde.name)}<br><small class="info">${esc([a.fz.marke, a.fz.modell].filter(Boolean).join(' '))} · ${RS.dateShort(a.datum)} · ${RS.eur(a.summe || 0)}</small></span><i>Kopieren</i></button>`).join('')
+    + (l.length > 8 ? `<div class="info">${l.length - 8} weitere, bitte genauer suchen.</div>` : '') || '<div class="info">Keine gespeicherte Rechnung gefunden.</div>';
+  $('cpListe').classList.add('on');
+}
+$('cpSuch').oninput = $('cpSuch').onfocus = renderKopieListe;
+$('cpSuch').onkeydown = e => { if (e.key === 'Escape') { $('cpSuch').blur(); $('cpListe').classList.remove('on'); } };
+$('cpListe').onclick = e => { const b = e.target.closest('button'); if (b) kopieren(b.dataset.id); };
+document.addEventListener('click', e => { if (!e.target.closest('#cpCard')) $('cpListe').classList.remove('on'); });
 
 /* ---------- Archiv ---------- */
 function kautionPill(a) {
@@ -1144,7 +1200,7 @@ function renderArchiv() {
     <td>
       ${a.versendet ? `<span class="pill p-ok" title="an ${esc(a.versendet.an || '')}">✉ ${RS.dateShort(a.versendet.am)}</span>` : ''}
       ${a.importiert ? `<span class="pill p-keep" title="${esc(a.importiert.datei || '')}">importiert</span>` : `<button class="btn sm" data-a="open" data-id="${a.id}">Öffnen</button>`}
-      <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit gleichem Käufer">Kopie</button>
+      <button class="btn sm" data-a="copy" data-id="${a.id}" title="Neue Rechnung mit denselben Daten, neuer Nummer und heutigem Datum">Kopieren</button>
       ${a.importiert ? '' : `<button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>`}
       <button class="btn sm" data-a="mail" data-id="${a.id}" title="Rechnung als PDF per E-Mail an den Kunden">📧 Mail</button>
       <button class="btn sm" data-a="nwadd" data-id="${a.id}" title="Foto der Papiere oder Ausfuhrnachweis ablegen">📎 Nachweis</button>
@@ -1161,7 +1217,7 @@ $('liste').onclick = async e => {
   if (a.demo && ['files', 'nwadd', 'storno', 'gs', 'back', 'keep', 'copy', 'reopen'].includes(b.dataset.a)) { toast('Das ist nur ein Beispiel zum Anschauen. Mit echten Rechnungen funktioniert dieser Knopf.'); return; }
   if (a.demo && b.dataset.a === 'del') { ARCHIV = ARCHIV.filter(x => x.id !== a.id); renderArchiv(); return; }
   if (b.dataset.a === 'open') openInv(a.id);
-  if (b.dataset.a === 'copy') openInv(a.id, true);
+  if (b.dataset.a === 'copy') await kopieren(a.id);
   if (b.dataset.a === 'files') report(await saveAll(a));
   if (b.dataset.a === 'mail') await mailDialog(a);
   if (b.dataset.a === 'back') await kautionErstatten(a);
