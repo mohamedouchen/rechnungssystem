@@ -96,6 +96,10 @@ function monthsBetween(ezStr, refIso) {
 }
 
 function fileBase(inv) {
+  if (inv.belegart === 'proforma') {   // keine Nummer: Datum, Auto, Kunde und FIN-Ende halten die Dateinamen auseinander
+    const p = ['Proforma', inv.datum, inv.fz.marke, inv.fz.modell, inv.kunde.firma || inv.kunde.name, String(inv.fz.fin || '').slice(-6)];
+    return p.filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+  }
   const parts = [inv.nr, inv.fz.marke, inv.fz.modell, inv.belegart === 'pkv' ? 'Privatkaufvertrag' : (inv.kunde.land || 'Deutschland'), inv.belegart === 'vermittlung' ? 'Vermittlung' : inv.belegart === 'provision' ? 'Provision' : ''];
   return parts.filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
 }
@@ -113,7 +117,8 @@ const LAND_X = {
   'Libanon': ['Liban', 'Lebanon'], 'Jordanien': ['Jordanie', 'Jordan'], 'Senegal': ['Sénégal', 'Senegal'], 'Deutschland': ['Allemagne', 'Germany']
 };
 const LBL = {
-  'RECHNUNG': ['FACTURE', 'INVOICE'], 'STORNORECHNUNG': ['ANNULATION', 'CANCELLATION'], 'GUTSCHRIFT': ['AVOIR', 'CREDIT NOTE'], 'KAUTION': ['CAUTION', 'DEPOSIT'], 'ERSTATTUNG': ['REMBOURSEMENT', 'REFUND'],
+  'RECHNUNG': ['FACTURE', 'INVOICE'], 'PROFORMA-RECHNUNG': ['FACTURE PRO FORMA', 'PROFORMA INVOICE'], 'PROFORMA, KEINE RECHNUNG': ['PRO FORMA, NE VAUT PAS FACTURE', 'PROFORMA, NOT AN INVOICE'],
+  'Gesamtpreis': ['Prix total', 'Total price'], 'STORNORECHNUNG': ['ANNULATION', 'CANCELLATION'], 'GUTSCHRIFT': ['AVOIR', 'CREDIT NOTE'], 'KAUTION': ['CAUTION', 'DEPOSIT'], 'ERSTATTUNG': ['REMBOURSEMENT', 'REFUND'],
   'Rechnung Nr.:': ['Facture n° :', 'Invoice no.:'], 'Storno Nr.:': ['Annulation n° :', 'Cancellation no.:'], 'Gutschrift Nr.:': ['Avoir n° :', 'Credit note no.:'], 'Kaution Nr.:': ['Caution n° :', 'Deposit no.:'],
   'Rechnungsdatum:': ['Date :', 'Date:'], 'Datum:': ['Date :', 'Date:'], 'Lieferdatum:': ['Livraison :', 'Delivery:'],
   'Pos.': ['Pos.', 'Item'], 'Bezeichnung': ['Désignation', 'Description'], 'Menge': ['Qté', 'Qty'], 'E-Preis netto': ['P.U. HT', 'Unit net'], 'E-Preis': ['P.U.', 'Unit price'], 'Gesamt': ['Total', 'Total'], 'Betrag': ['Montant', 'Amount'],
@@ -148,6 +153,7 @@ function calc(inv, S) {
   if (inv.belegart === 'vermittlung') return calcVermittlung(inv, S);
   if (inv.belegart === 'pkv') return calcPkv(inv, S);
   if (inv.belegart === 'provision') return calcProvision(inv, S);
+  if (inv.belegart === 'proforma') return calcProforma(inv, S);
   const T = TYPES[inv.typ];
   const F = S.firma;
   const land = inv.kunde.land || 'Deutschland';
@@ -299,6 +305,55 @@ function calc(inv, S) {
     kautionAn, kautionBetrag, kautionNr, warn, items,
     frist: kautionAn ? addDays(inv.datum, Number(inv.kaution.fristTage || S.kautionFristTage)) : null
   };
+}
+
+/* ---------- Proforma (keine Rechnung: ohne Nummer, ohne ausgewiesene USt, § 14c UStG) ---------- */
+function calcProforma(inv, S) {
+  const m = calc({ ...inv, belegart: 'rechnung', nr: '', storno: undefined }, S);
+  const { G, T, F, land } = m, X = G.X, lx = G.land(land), ov = inv.texte || {};
+  m.inv = inv; m.proforma = true; m.title = 'PROFORMA-RECHNUNG'; m.nrLabel = '';
+  // Preise als Endpreis zeigen, keine Netto- und keine USt-Zeile
+  if (T.mode === 'regel' && inv.preisModus === 'netto') {
+    m.pos.forEach(p => { p.betrag = Math.round(p.betrag * 1.19); });
+    m.pos[m.pos.length - 1].betrag += m.brutto - m.pos.reduce((a, p) => a + p.betrag, 0);   // Rundungscent
+  }
+  m.showNetto = false;
+  const anz = cents(inv.anzahlung), kaution = m.kautionAn ? m.kautionBetrag : 0, offen = m.brutto - anz + kaution;
+  m.totals = [[G.L('Gesamtpreis'), eur(m.brutto), true]];
+  if (anz) m.totals.push([G.L('abzgl. Anzahlung'), '− ' + eur(anz)], [G.L('Restbetrag'), eur(m.brutto - anz), true]);
+  if (kaution) m.totals.push([G.L('zzgl. Kaution (separater Beleg)'), eur(kaution)], [G.L('Zu zahlen gesamt'), eur(offen), true]);
+  m.kautionAn = false; m.frist = null;   // die Kautionsrechnung entsteht erst mit der Rechnung
+
+  const mk = (k, label, t, xo, fixed) => {
+    const has = !fixed && typeof ov[k] === 'string', changed = has && ov[k] !== t;
+    return { k, label, std: t, t: has ? ov[k] : t, x: changed ? null : X(xo || {}), changed, fixed: !!fixed };
+  };
+  const neu = {
+    intro: mk('intro', 'Einleitung', 'wie besprochen erhalten Sie unsere Proforma-Rechnung für folgendes Fahrzeug:', { fr: 'comme convenu, voici notre facture pro forma pour le véhicule suivant :', en: 'as discussed, please find our proforma invoice for the following vehicle:' })
+  };
+  if (T.mode === 'regel') neu.steuer = mk('steuer', 'Steuerhinweis', 'Der Preis enthält die deutsche Umsatzsteuer. Sie wird erst auf der Rechnung ausgewiesen.', { fr: 'Le prix comprend la TVA allemande. Elle ne sera indiquée que sur la facture.', en: 'The price includes German VAT. It will only be shown on the invoice.' });
+  if (T.mode === 'diff') neu.steuer = mk('steuer', 'Steuerhinweis', 'Verkauf mit Differenzbesteuerung gemäß § 25a UStG (Gebrauchtgegenstände / Sonderregelung). Die Umsatzsteuer wird auch auf der Rechnung nicht gesondert ausgewiesen.', { fr: 'Vente sous le régime de la marge (§ 25a UStG, biens d’occasion). La TVA ne sera pas non plus indiquée séparément sur la facture.', en: 'Sale under the margin scheme (Sec. 25a German VAT Act, second-hand goods). VAT will not be shown separately on the invoice either.' });
+  if (kaution) neu.kaution = mk('kaution', 'Hinweis Kaution', `Zusätzlich wird eine Kaution in Höhe von ${eur(kaution)} fällig. Sie erhalten dafür mit der Rechnung einen eigenen Beleg. Die Kaution wird nach Vorlage der Nachweise zurückerstattet.`,
+    { fr: `En outre, une caution de ${eur(kaution)} est due. Un document séparé vous sera remis avec la facture. Elle sera remboursée sur présentation des justificatifs.`, en: `In addition, a security deposit of ${eur(kaution)} is payable. You will receive a separate document with the invoice. It will be refunded upon presentation of the required proof.` });
+  const zweck = [inv.kunde.firma || inv.kunde.name, [inv.fz.marke, inv.fz.modell].filter(Boolean).join(' '), inv.fz.fin && 'FIN ' + inv.fz.fin].filter(Boolean).join(', ') || '—';
+  const konto = `${F.name}, ${F.bank}, IBAN ${F.iban}, BIC ${F.bic}`;
+  const za = ['bar', 'karte'].includes(inv.zahlart) ? inv.zahlart : 'ueberweisung';
+  neu.zahlung = mk('zahlung', 'Zahlungsbedingung', {
+    ueberweisung: `Bitte überweisen Sie ${eur(offen)} auf folgendes Konto: ${konto}. Verwendungszweck: ${zweck}`,
+    bar: 'Zahlung in bar bei Übergabe des Fahrzeugs.', karte: 'Zahlung per Karte bei Übergabe des Fahrzeugs.' }[za], {
+    ueberweisung: { fr: `Veuillez virer ${eur(offen)} sur le compte suivant : ${konto}. Motif : ${zweck}`, en: `Please transfer ${eur(offen)} to the following account: ${konto}. Reference: ${zweck}` },
+    bar: { fr: 'Paiement en espèces à la remise du véhicule.', en: 'Payment in cash on handover of the vehicle.' },
+    karte: { fr: 'Paiement par carte à la remise du véhicule.', en: 'Payment by card on handover of the vehicle.' } }[za]);
+  const items = m.items.filter(i => i.k !== 'steuer' || !neu.steuer).map(i => neu[i.k] || i);
+  if (neu.steuer) items.splice(items.findIndex(i => i.k === 'intro') + 1, 0, neu.steuer);
+  items.splice(items.findIndex(i => i.k === 'intro') + 1, 0, mk('proforma', 'Hinweis Proforma', 'Diese Proforma ist keine Rechnung im Sinne des Umsatzsteuergesetzes und berechtigt nicht zum Vorsteuerabzug. Die Rechnung mit Rechnungsnummer erhalten Sie bei Übergabe des Fahrzeugs.',
+    { fr: 'Cette facture pro forma n’est pas une facture au sens de la loi sur la TVA et n’ouvre pas droit à déduction. La facture numérotée vous sera remise avec le véhicule.', en: 'This proforma is not an invoice within the meaning of the VAT Act and does not entitle you to deduct input tax. You will receive the numbered invoice on handover of the vehicle.' }, true));
+  m.items = items;
+  const get = k => items.find(i => i.k === k) || { t: '', x: null };
+  Object.assign(m, { anrede: get('anrede'), intro: get('intro'), zahlung: get('zahlung'), gruss: get('gruss') });
+  m.texte = items.filter(i => !['anrede', 'intro', 'zahlung', 'gruss'].includes(i.k)).filter(i => i.t && i.t.trim());
+  if (anz && (T.mode === 'regel' || T.mode === 'diff')) m.warn.push('Anzahlung schon erhalten: Die MwSt darauf ist im Monat der Zahlung fällig. Kurz mit dem Steuerberater klären.');
+  return m;
 }
 
 /* ---------- Vermittlung (Agenturverkauf im Namen eines privaten Eigentümers) ---------- */
@@ -513,7 +568,7 @@ function kundeLines(inv) {
 }
 function metaRows(m, title, nrLabel, nr, datum) {
   const G = m.G, inv = m.inv;
-  const meta = [[G.L(nrLabel), nr], [G.L(['RECHNUNG', 'STORNORECHNUNG', 'GUTSCHRIFT', 'VERMITTLUNGSRECHNUNG'].includes(title) ? 'Rechnungsdatum:' : 'Datum:'), dateShort(datum || inv.datum)]];
+  const meta = [...(m.proforma ? [] : [[G.L(nrLabel), nr]]), [G.L(['RECHNUNG', 'STORNORECHNUNG', 'GUTSCHRIFT', 'VERMITTLUNGSRECHNUNG'].includes(title) ? 'Rechnungsdatum:' : 'Datum:'), dateShort(datum || inv.datum)]];
   if (title === 'RECHNUNG' || title === 'VERMITTLUNGSRECHNUNG') meta.push([G.L(m.provision ? 'Leistungsdatum:' : 'Lieferdatum:'), dateShort(inv.lieferdatum || inv.datum)]);
   return meta;
 }
@@ -632,7 +687,7 @@ function pdfInvoiceContent(m) {
   const c = [];
   const fs = G.on ? 7.2 : 8;
   c.push(...pdfHead(m, m.title, m.nrLabel, inv.nr));
-  c.push({ text: G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
+  c.push({ text: m.proforma ? G.L('PROFORMA, KEINE RECHNUNG') : G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
   if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) c.push(pt(s, 9, [0, 0, 0, 5])); }
   if (m.anrede.t.trim()) c.push(pt(m.anrede, 9.5, [0, 0, 0, 3]));
   if (m.intro.t.trim()) c.push(pt(m.intro, 9.5, [0, 0, 0, 6]));
@@ -688,8 +743,8 @@ function pdfDoc(content, m, icons, title) {
 function buildInvoicePdf(m, S, icons, agb) {
   if (m.pkv) return buildPkvPdf(m.inv);
   const content = pdfInvoiceContent(m);
-  if (S.agbAnhaengen && agb && !m.art && m.title === 'RECHNUNG') content.push(...pdfAgb(agb));
-  return pdfDoc(content, m, icons);
+  if (S.agbAnhaengen && agb && !m.art && (m.proforma || m.title === 'RECHNUNG')) content.push(...pdfAgb(agb));
+  return pdfDoc(content, m, icons, m.proforma ? 'Proforma, keine Rechnung' : undefined);
 }
 
 function pdfSimpleTable(m, posItem, betrag, totalLabel) {
@@ -814,7 +869,7 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   const fsz = G.on ? 15 : 17;
   const ch = [];
   ch.push(...X.head(m.title, m.nrLabel, inv.nr));
-  ch.push(P(G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
+  ch.push(P(m.proforma ? G.L('PROFORMA, KEINE RECHNUNG') : G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
   if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) ch.push(PX(s, { after: 120 })); }
   if (m.anrede.t.trim()) ch.push(PX(m.anrede, { size: G.on ? 18 : 20, after: G.on ? 60 : 100 }));
   if (m.intro.t.trim()) ch.push(PX(m.intro, { size: G.on ? 18 : 20, after: G.on ? 100 : 160 }));
@@ -837,7 +892,7 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   if (m.gruss.t.trim()) ch.push(PX(m.gruss, { size: fsz, after: 120 }));
   ch.push(P(m.F.name + '\n' + m.F.unterzeichner, { size: 18, before: 120 }));
   const sections = [{ properties: DOCX_PAGE, footers: { default: X.footer }, children: ch }];
-  if (S.agbAnhaengen && agb && !m.art && m.title === 'RECHNUNG') {
+  if (S.agbAnhaengen && agb && !m.art && (m.proforma || m.title === 'RECHNUNG')) {
     const a = [P('Allgemeine Geschäftsbedingungen für den Verkauf von Kraftfahrzeugen', { bold: true, size: 18, after: 100 })];
     agb.forEach(p => a.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 10, before: p.h ? 40 : 0, line: 128, lineRule: 'exact' }, children: [new TextRun({ text: p.t, size: p.h ? 11 : 10, bold: p.h, font: 'Arial' })] })));
     sections.push({ properties: { ...DOCX_PAGE, column: { space: 280, count: 2 } }, footers: { default: X.footer }, children: a });
@@ -888,7 +943,7 @@ const STEUERART = { regel: 'steuerpflichtig 19 %', diff: 'Differenzbesteuerung �
 function steuerberaterCSV(list, S, von, bis) {
   const num = c => (c / 100).toFixed(2).replace('.', ',');
   const q = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = list.filter(a => !a.demo && a.belegart !== 'pkv' && a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
+  const rows = list.filter(a => !a.demo && a.belegart !== 'pkv' && a.belegart !== 'proforma' && a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
   const out = [];
   out.push(['Rechnungs-Nr.', 'Datum', 'Belegart', 'Bezug', 'Käufer', 'Firma', 'Land', 'USt-IdNr. Käufer', 'Verkaufsart', 'Steuerart', 'Netto', 'USt', 'Brutto', 'Kaution', 'Kaution Status', 'Zahlart', 'Fremdgeld Kaufpreis (Vermittlung)', 'Marke', 'Modell', 'FIN', 'storniert durch'].join(';'));
   const zm = {};

@@ -124,7 +124,7 @@ nav button.on .todo{background:#fde047}
 
   <div class="card">
     <h2>Was möchtest du erstellen?</h2>
-    <div class="seg" id="belegart"><button data-b="rechnung">Rechnung</button><button data-b="vermittlung">Vermittlungsrechnung</button><button data-b="provision">Provision an Eigentümer</button><button data-b="pkv">Privatkaufvertrag</button></div>
+    <div class="seg" id="belegart"><button data-b="rechnung">Rechnung</button><button data-b="proforma">Proforma (ohne Nummer)</button><button data-b="vermittlung">Vermittlungsrechnung</button><button data-b="provision">Provision an Eigentümer</button><button data-b="pkv">Privatkaufvertrag</button></div>
     <div class="info" id="belegInfo" style="margin-top:6px"></div>
   </div>
 
@@ -258,6 +258,7 @@ nav button.on .todo{background:#fde047}
   <div id="updBanner"></div>
   <div id="connectBanner"></div>
   <div id="todoBanner"></div>
+  <div id="pfBanner"></div>
   <div id="savedBar"></div>
   <div id="warnbox"></div>
   <div class="bar" style="margin-bottom:10px">
@@ -277,6 +278,11 @@ nav button.on .todo{background:#fde047}
 <!-- ============ ARCHIV ============ -->
 <section id="v-archiv" class="view">
   <div class="kpi" id="kpi"></div>
+  <div class="card" id="pfCard" style="display:none">
+    <h2>Offene Proformas</h2>
+    <p class="info" style="margin-top:-4px">Noch keine Rechnung, noch keine Nummer. Springt der Kunde ab, einfach löschen. Die Rechnung schreibst du spätestens bei der Übergabe, auch wenn noch Geld fehlt.</p>
+    <table class="list"><thead><tr><th>Datum</th><th>Käufer</th><th>Fahrzeug</th><th>Art</th><th style="text-align:right">Betrag</th><th></th></tr></thead><tbody id="pfListe"></tbody></table>
+  </div>
   <div id="luecken"></div>
   <div class="card">
     <h2>Liste für den Steuerberater</h2>
@@ -354,6 +360,11 @@ nav button.on .todo{background:#fde047}
 </main>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="mbox"><div id="mtext"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="mno">Abbrechen</button><button class="btn pri" id="myes">OK</button></div></div></div>
+<div class="modal" id="pfModal"><div class="mbox" style="white-space:normal"><h3 style="margin:0 0 4px">Rechnung aus Proforma erstellen</h3><div class="info" id="pfmSub"></div>
+<div class="row" style="margin-top:12px"><label class="c6">Zahlung<select id="pfmZahl"><option value="bezahlt">Geld ist auf dem Konto</option><option value="bar">Bar bezahlt</option><option value="karte">Mit Karte bezahlt</option><option value="ueberweisung">Noch nicht (ganz) bezahlt</option></select></label>
+<label class="c6">Übergabe am<input id="pfmDatum" type="date"></label></div>
+<div id="pfmHint"></div>
+<div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="pfmNo">Abbrechen</button><button class="btn pri" id="pfmYes">Rechnung erstellen</button></div></div></div>
 <div class="modal" id="todoModal"><div class="mbox" style="white-space:normal"><h3 style="margin:0 0 4px" id="tdTitle"></h3><div class="info" id="tdSub"></div><div id="tdList" style="margin-top:10px"></div><div class="bar" style="justify-content:space-between;margin-top:14px"><button class="btn" id="tdPrint">🖨 Rechnung drucken</button><button class="btn pri" id="tdClose">Fertig</button></div></div></div>
 <div class="modal" id="impModal"><div class="mbox" style="max-width:1100px;white-space:normal"><h3 style="margin:0 0 6px">Alte Rechnungen importieren</h3><div id="impInfo" class="info"></div>
 <div style="max-height:60vh;overflow:auto;margin-top:8px"><table class="list" id="impTab"></table></div>
@@ -373,7 +384,7 @@ nav button.on .todo{background:#fde047}
 <div id="mlFiles" class="info" style="margin-top:6px"></div>
 <div class="bar" style="margin-top:12px;flex-wrap:wrap;gap:6px"><button class="btn pri" id="mlSend">📤 Jetzt senden</button><button class="btn pri" id="mlShare">📎 Mit Anhang senden</button><button class="btn" id="mlMailto">✉ Mail-Programm öffnen</button><button class="btn" id="mlDl">PDF herunterladen</button><span style="flex:1"></span><button class="btn" id="mlClose">Schließen</button></div>
 <div class="info" id="mlHint" style="margin-top:8px"></div></div></div>
-<div class="modal" id="result"><div class="mbox"><h3 style="margin:0 0 6px">Rechnung gespeichert</h3><div id="rtext" class="info"></div><div id="rfiles"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" id="rclose">Fertig</button></div></div></div>
+<div class="modal" id="result"><div class="mbox"><h3 style="margin:0 0 6px">Gespeichert</h3><div id="rtext" class="info"></div><div id="rfiles"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" id="rclose">Fertig</button></div></div></div>
 
 <script>/*PDFMAKE*/</script>
 <script>/*VFS*/</script>
@@ -393,6 +404,7 @@ const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?
 let S = Object.assign({}, RS.DEFAULT_SETTINGS, LS.get('rs_settings', {}));
 S.firma = Object.assign({}, RS.DEFAULT_SETTINGS.firma, S.firma || {});
 let ARCHIV = LS.get('rs_archiv', []);
+let PROFORMAS = LS.get('rs_proformas', []);   // offene Proformas, getrennt vom Archiv: keine Nummer, kein Umsatz, nicht beim Steuerberater
 let inv = null;          // aktuelle Rechnung
 let editingId = null;    // id wenn aus Archiv geöffnet
 
@@ -420,7 +432,7 @@ function showResult(files, where) {
   files.forEach(([sub, name, blob]) => {
     const url = URL.createObjectURL(blob); lastUrls.push(url);
     const row = document.createElement('div'); row.className = 'fileRow';
-    row.innerHTML = `<span>${sub === 'PDF' ? '📄' : '📝'} ${esc(name)}</span><a class="btn sm" href="${url}" download="${esc(name)}" target="_blank">Herunterladen</a>`;
+    row.innerHTML = `<span>${/\.pdf$/i.test(name) ? '📄' : '📝'} ${esc(name)}</span><a class="btn sm" href="${url}" download="${esc(name)}" target="_blank">Herunterladen</a>`;
     if (canShare) {
       const f = new File([blob], name, { type: blob.type || (name.endsWith('.pdf') ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') });
       if (navigator.canShare({ files: [f] })) {
@@ -438,6 +450,7 @@ function toast(t, ms = 3500) { const e = $('toast'); e.textContent = t; e.classL
 
 /* ---------- Nummer + Datum ---------- */
 function nextNr(datum, art) {
+  if (art === 'proforma') return '';   // eine Proforma verbraucht keine Rechnungsnummer
   const y = Number((datum || RS.todayISO()).slice(0, 4)), yy = String(y).slice(2);
   let max = 0;
   for (const a of ARCHIV) { const m = String(a.nr).match(/^(\d+)-(\d{2})$/); if (m && m[2] === yy) max = Math.max(max, Number(m[1])); }
@@ -464,7 +477,7 @@ const FIELDS = { nr: 'nr', datum: 'datum', lieferdatum: 'lieferdatum', zahlart: 
   ka_betrag: 'kaution.betrag', ka_frist: 'kaution.fristTage', sprache: 'sprache', provision: 'provision',
   vk_name: 'verkaeufer.name', vk_strasse: 'verkaeufer.strasse', vk_plzort: 'verkaeufer.plzort', vk_ausweis: 'verkaeufer.ausweis', vk_tel: 'verkaeufer.tel',
   pk_kennzeichen: 'pkv.kennzeichen', pk_hu: 'pkv.hu', pk_zb2: 'pkv.zb2', pk_schluessel: 'pkv.schluessel', pk_uebergabe: 'pkv.uebergabe', pk_unfall: 'pkv.unfall', pk_ort: 'pkv.ort' };
-const BELEG = { rechnung: 'Rechnung', vermittlung: 'Vermittlung', provision: 'Provision Eigentümer', pkv: 'Privatkaufvertrag' };
+const BELEG = { rechnung: 'Rechnung', proforma: 'Proforma', vermittlung: 'Vermittlung', provision: 'Provision Eigentümer', pkv: 'Privatkaufvertrag' };
 function norm(o) { o.belegart = o.belegart || 'rechnung'; o.verkaeufer = o.verkaeufer || {}; o.pkv = o.pkv || {}; if (o.provision == null) o.provision = ''; return o; }
 const getP = (o, p) => p.split('.').reduce((a, k) => a && a[k], o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
@@ -479,13 +492,14 @@ function fill() {
   $('gs_grund').value = inv.storno ? (inv.storno.grund || '') : '';
   renderExtras(); renderToggles(); renderKunden();
   $('editinfo').innerHTML = inv.storno && inv.storno.art === 'gutschrift' ? `<b>Gutschrift zu Rechnung ${esc(inv.storno.zuNr)}.</b> Trag den Betrag bei „Verkaufspreis“ als positive Zahl ein, er wird als Minus gedruckt.`
+    : inv.belegart === 'proforma' ? PF_INFO
     : editingId ? 'Du bearbeitest eine gespeicherte Rechnung. Beim Speichern werden ihre Dateien überschrieben.' : '';
 }
 function renderToggles() {
   document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.t === inv.typ));
   document.querySelectorAll('#kundentyp button').forEach(b => b.classList.toggle('on', b.dataset.k === inv.kundentyp));
   document.querySelectorAll('#preismodus button').forEach(b => b.classList.toggle('on', b.dataset.p === inv.preisModus));
-  const T = RS.TYPES[inv.typ], b = inv.belegart || 'rechnung', V = b === 'vermittlung', P = b === 'pkv', E = b === 'provision';
+  const T = RS.TYPES[inv.typ], b = inv.belegart || 'rechnung', V = b === 'vermittlung', P = b === 'pkv', E = b === 'provision', PF = b === 'proforma';
   document.querySelectorAll('#belegart button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
   const sh = (id, on) => { $(id).style.display = on ? '' : 'none'; };
   sh('typeCard', !P && !E); sh('vkCard', V || P); sh('provBox', V); sh('pkvBox', P); sh('texteCard', !P); sh('spracheRow', !P);
@@ -493,32 +507,53 @@ function renderToggles() {
   sh('finRow', !E); sh('ausstRow', !E); sh('ustidBox', !E);
   $('kundeH').textContent = E ? 'Eigentümer des Fahrzeugs (Rechnungsempfänger)' : 'Käufer';
   const vOpt = $('zahlart').querySelector('option[value=verrechnet]'); vOpt.hidden = !E; vOpt.disabled = !E;
-  sh('save', !P); sh('waBtn', !P); sh('folderInfo', !P); $('nr').parentElement.style.display = P ? 'none' : '';
+  sh('save', !P); sh('waBtn', !P); sh('folderInfo', !P); $('nr').parentElement.style.display = P || PF ? 'none' : ''; sh('cpCard', !PF);
+  $('lieferdatum').parentElement.style.display = PF ? 'none' : '';   // steht erst bei der Übergabe fest
+  zahlartTexte(PF);
   $('druckBtn').textContent = P ? '🖨 Vertrag drucken' : '🖨 Drucken';
   $('druckBtn').classList.toggle('pri', P);
   $('neuBtn').textContent = P ? 'Formular leeren' : 'Neue leere Rechnung';
-  $('belegH').textContent = P ? 'Privatkaufvertrag' : V ? 'Vermittlungsrechnung' : E ? 'Provisionsrechnung an den Eigentümer' : 'Rechnung';
+  $('belegH').textContent = P ? 'Privatkaufvertrag' : V ? 'Vermittlungsrechnung' : E ? 'Provisionsrechnung an den Eigentümer' : PF ? 'Proforma, keine Rechnung' : 'Rechnung';
   $('nrLab').textContent = P ? 'Vertrags-Nr. (nur intern)' : 'Rechnungs-Nr.';
-  $('datumLab').textContent = P ? 'Datum' : 'Rechnungsdatum';
+  $('datumLab').textContent = P || PF ? 'Datum' : 'Rechnungsdatum';
   $('lieferLab').textContent = P ? 'Übergabe am' : E ? 'Leistungsdatum (Verkauf)' : 'Lieferdatum';
   $('preisLab').textContent = V ? 'Kaufpreis Fahrzeug für den Verkäufer (€)' : P ? 'Kaufpreis (€)' : E ? 'Provisionspauschale (€)' : 'Verkaufspreis Fahrzeug (€)';
   $('fz_preis').placeholder = E ? '500,00' : '59.840,00';
   $('addExtra').textContent = E ? '+ weitere Leistung (z. B. Aufbereitung, TÜV), mit 19 % MwSt' : V ? '+ weitere Leistung (z. B. Überführung, Ausfuhrkennzeichen), wird wie die Provision versteuert' : '+ weitere Position (z. B. Ausfuhrkennzeichen, Überführung)';
   $('belegInfo').textContent = V ? 'Rechnung an den Käufer im Namen des privaten Eigentümers. Nur der Kaufpreis, ohne MwSt. Deine Provision rechnest du getrennt mit dem Eigentümer ab.'
     : E ? 'Rechnung an den Eigentümer über deine Provisionspauschale für die Vermittlung. Name, Anschrift, Marke, Modell und Betrag reichen. Auf die Provision kommen 19 % MwSt.'
-    : P ? 'Kaufvertrag zwischen zwei Privatpersonen, ohne Firmenkopf und ohne Nummer. Wird nur gedruckt und nirgends gespeichert.' : '';
+    : P ? 'Kaufvertrag zwischen zwei Privatpersonen, ohne Firmenkopf und ohne Nummer. Wird nur gedruckt und nirgends gespeichert.'
+    : PF ? 'Für Kunden, die kaufen wollen, aber noch nicht bezahlt haben. Ohne Rechnungsnummer und ohne ausgewiesene MwSt. Nach der Zahlung machst du daraus mit einem Klick die Rechnung.' : '';
   const provUst = V && RS.calc(inv, S).provMode === 'ust';
   $('preismodusBox').style.visibility = (E || (V ? provUst : !P && T.mode === 'regel')) ? 'visible' : 'hidden';
   document.querySelectorAll('#preismodus button').forEach(x => { x.textContent = x.dataset.p === 'brutto' ? (V || E ? 'Provision ist Brutto (inkl. MwSt)' : 'Preis ist Brutto (inkl. MwSt)') : (V || E ? 'Provision ist Netto' : 'Preis ist Netto'); });
   if (V) { const pm = RS.calc(inv, S).provMode; $('provInfo').textContent = pm === 'none' ? 'Keine Provision auf dieser Rechnung, nur Kaufpreis ohne MwSt.' : pm === 'rc' ? 'Provision ohne MwSt (Reverse Charge, Händler in der EU).' : pm === 'nst' ? 'Provision ohne MwSt (Firma im Drittland, nicht steuerbar).' : 'Auf die Provision kommen 19 % MwSt.'; }
   $('kautionCard').style.display = !V && !P && !E && (T.mode === 'igl' || T.mode === 'ausfuhr') ? '' : 'none';
 }
+// Bei der Proforma ist noch nichts bezahlt, darum heißen die Zahlungsarten dort anders
+function zahlartTexte(PF) {
+  const t = PF ? { ueberweisung: 'Überweisung vor der Übergabe', bar: 'Bar bei Übergabe', karte: 'Mit Karte bei Übergabe' } : { ueberweisung: 'Überweisung, sofort fällig', bar: 'Bar erhalten', karte: 'Mit Karte bezahlt (EC / Kreditkarte)' };
+  for (const [k, v] of Object.entries(t)) $('zahlart').querySelector(`option[value=${k}]`).textContent = v;
+  const o = $('zahlart').querySelector('option[value=bezahlt]'); o.hidden = o.disabled = PF;
+}
+const PF_INFO = 'Eine Proforma bekommt keine Rechnungsnummer. Die Nummer gibt es erst mit der Rechnung.';
+const PF_TEXTE = ['intro', 'steuer', 'kaution', 'zahlung'];   // lauten auf Proforma und Rechnung verschieden
 function onBeleg(b) {
   if (inv.belegart === b) return;
-  if (inv.texte && Object.keys(inv.texte).length) inv.texte = {};
-  const von = inv.belegart;
+  const von = inv.belegart, pfWechsel = [von, b].includes('proforma') && [von, b].includes('rechnung');
+  if (pfWechsel) { for (const k of PF_TEXTE) if (inv.texte) delete inv.texte[k]; }   // eigene Gewährleistungs-Texte usw. bleiben
+  else if (inv.texte && Object.keys(inv.texte).length) inv.texte = {};
   inv.belegart = b;
-  if (b !== 'rechnung') { inv.kaution.an = false; $('ka_an').checked = false; }
+  if (b === 'proforma') {
+    // aus einer gespeicherten Rechnung heraus: neue Proforma, die Rechnung bleibt unverändert im Archiv
+    if (editingId) { inv.datum = $('datum').value = RS.todayISO(); inv.datumAuto = true; }
+    if (editingId || ARCHIV.some(a => a.pfId && a.pfId === inv.pfId)) delete inv.pfId;
+    editingId = null; delete inv.nrAuto; delete inv.storno; delete inv.kopieVon; inv.nr = $('nr').value = '';
+    $('grundBox').style.display = 'none';
+    if (!['ueberweisung', 'bar', 'karte'].includes(inv.zahlart)) { inv.zahlart = 'ueberweisung'; $('zahlart').value = 'ueberweisung'; }
+  }
+  if (pfWechsel) $('editinfo').textContent = b === 'proforma' ? PF_INFO : '';
+  if (b !== 'rechnung' && b !== 'proforma') { inv.kaution.an = false; $('ka_an').checked = false; }
   if (b === 'provision' || von === 'provision') {   // Betrag bedeutet etwas anderes (Provision statt Fahrzeugpreis)
     inv.fz.preis = ''; inv.extras = []; $('fz_preis').value = ''; renderExtras();
     if (b === 'provision') {
@@ -536,7 +571,7 @@ function onBeleg(b) {
   }
   if (b === 'pkv' && inv.zahlart === 'ueberweisung') { inv.zahlart = 'bar'; $('zahlart').value = 'bar'; }
   if (b === 'pkv') editingId = null;   // Privatkaufvertrag wird nie gespeichert
-  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum); $('nr').value = inv.nr; }
+  if (!editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, b); $('nr').value = inv.nr; }
   renderToggles(); changed();
 }
 document.querySelectorAll('#belegart button').forEach(x => x.onclick = () => onBeleg(x.dataset.b));
@@ -556,10 +591,10 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 function autoKaution() {
   const T = RS.TYPES[inv.typ];
-  if (inv.belegart && inv.belegart !== 'rechnung') return;
+  if (inv.belegart && inv.belegart !== 'rechnung' && inv.belegart !== 'proforma') return;
   if (!(T.mode === 'igl' || T.mode === 'ausfuhr')) return;
   if (!inv.kaution.manuell) {
-    const m = RS.calc({ ...inv, kaution: { an: false } }, S);
+    const m = RS.calc({ ...inv, belegart: 'rechnung', kaution: { an: false } }, S);
     const v = Math.ceil(m.netto * S.kautionProzent / 100 / 100);
     inv.kaution.betrag = v ? String(v) : '';
     $('ka_betrag').value = inv.kaution.betrag;
@@ -578,15 +613,20 @@ function belegInhalt(o) {
   return JSON.stringify([x.nr, x.datum, x.lieferdatum, x.typ, x.kundentyp, x.preisModus, x.kunde, x.fz, x.extras || [], k.an ? [k.betrag, String(k.fristTage)] : 0, x.zahlart, x.anzahlung || '',
     !!x.hinweisUnfall, x.bemerkung || '', x.sprache || 'de', x.belegart, x.provision, x.verkaeufer, x.texte || {}, x.storno || null]);
 }
-const offenerBeleg = () => (editingId && ARCHIV.find(a => a.id === editingId)) || null;
+const offenerBeleg = () => inv.belegart === 'proforma' ? PROFORMAS.find(p => p.id === inv.pfId) || null : (editingId && ARCHIV.find(a => a.id === editingId)) || null;
 const istGespeichert = () => { const a = offenerBeleg(); return !!a && belegInhalt(a) === belegInhalt(inv); };
 const istLeer = o => ![o.kunde.name, o.kunde.firma, o.fz.marke, o.fz.modell, o.fz.fin, o.fz.preis].some(v => String(v || '').trim());
 function renderSavedBar() {
   renderKopieInfo();
-  const a = inv && offenerBeleg(), ok = !!a && istGespeichert();
-  $('save').textContent = a ? 'Änderungen speichern' : 'Speichern (Word + PDF)';
+  const a = inv && offenerBeleg(), ok = !!a && istGespeichert(), PF = !!inv && inv.belegart === 'proforma';
+  $('save').textContent = a ? 'Änderungen speichern' : PF ? 'Proforma speichern (PDF)' : 'Speichern (Word + PDF)';
   $('save').classList.toggle('pri', !ok);
-  if (!a) { $('savedBar').innerHTML = ''; return; }
+  if (!a) {
+    const vonPf = !PF && inv && inv.pfId && PROFORMAS.find(p => p.id === inv.pfId);
+    $('savedBar').innerHTML = vonPf ? `<div class="warn" style="background:#dbeafe;border-color:#93c5fd;color:#1e3a8a">Rechnung aus der Proforma vom ${RS.dateShort(vonPf.datum)} (${esc(vonPf.kunde.firma || vonPf.kunde.name)}). Beim Speichern verschwindet die Proforma aus der Liste.</div>` : '';
+    return;
+  }
+  if (PF) return renderPfBar(a, ok);
   const wer = esc(a.kunde.firma || a.kunde.name || '');
   if (!ok) { $('savedBar').innerHTML = `<div class="warn">Rechnung <b>${esc(a.nr)}</b> (${wer}) hat Änderungen, die noch nicht gespeichert sind.</div>`; return; }
   const druck = (a.aufgaben || {}).druck, v = a.versendet;
@@ -707,7 +747,7 @@ async function readJSON(dir, name) { try { const fh = await dir.getFileHandle(na
 async function writeJSON(dir, name, obj) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(JSON.stringify(obj, null, 1)); await w.close(); }
 async function dataDirs() {
   const d = await dirHandle.getDirectoryHandle('Daten', { create: true });
-  return { d, r: await d.getDirectoryHandle('Rechnungen', { create: true }) };
+  return { d, r: await d.getDirectoryHandle('Rechnungen', { create: true }), p: await d.getDirectoryHandle('Proformas', { create: true }) };
 }
 // Sortierung nach Rechnungsnummer (Jahr, dann laufende Nr.), neueste oben. „168-26“ und „101-2024“ werden beide erkannt.
 function nrKey(a) {
@@ -718,21 +758,30 @@ function nrKey(a) {
 const sortArchiv = l => l.sort((a, b) => { const [ya, na] = nrKey(a), [yb, nb] = nrKey(b); return yb - ya || nb - na || (b.datum || '').localeCompare(a.datum || ''); });
 // Liest Einstellungen + alle Rechnungen (je eine Datei pro Rechnung, damit sich PCs nicht gegenseitig überschreiben)
 async function connectShared() {
-  const { d, r } = await dataDirs();
+  const { d, r, p } = await dataDirs();
   const st = await readJSON(d, 'einstellungen.json');
   if (st) { S = Object.assign({}, RS.DEFAULT_SETTINGS, st); S.firma = Object.assign({}, RS.DEFAULT_SETTINGS.firma, st.firma || {}); LS.set('rs_settings', S); }
   else await writeJSON(d, 'einstellungen.json', S);
-  const list = [];
-  for await (const [name, h] of r.entries()) {
-    if (h.kind !== 'file' || !name.endsWith('.json')) continue;
-    try { list.push(JSON.parse(await (await h.getFile()).text())); } catch { /* Datei wird gerade synchronisiert */ }
-  }
+  const lese = async dir => {
+    const l = [];
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind !== 'file' || !name.endsWith('.json')) continue;
+      try { l.push(JSON.parse(await (await h.getFile()).text())); } catch { /* Datei wird gerade synchronisiert */ }
+    }
+    return l;
+  };
+  const list = await lese(r), pfs = await lese(p);
   // bisher nur lokal gespeicherte Rechnungen einmalig in den Ordner übernehmen
   const ids = new Set(list.map(a => a.id));
   const local = LS.get('rs_archiv', []);
   for (const a of local) if (!ids.has(a.id)) { await writeJSON(r, a.id + '.json', a); list.push(a); }
   if (local.length) LS.set('rs_archiv', []);
   ARCHIV = sortArchiv([...list, ...ARCHIV.filter(a => a.demo)]);
+  const pfIds = new Set(pfs.map(a => a.id)), pfLokal = LS.get('rs_proformas', []);
+  for (const a of pfLokal) if (!pfIds.has(a.id)) { await writeJSON(p, a.id + '.json', a); pfs.push(a); }
+  if (pfLokal.length) LS.set('rs_proformas', []);
+  // schon in eine Rechnung umgewandelt (z. B. Löschen wurde unterbrochen oder ein anderer PC war schneller): nicht mehr als offen zeigen
+  PROFORMAS = pfs.filter(x => !ARCHIV.some(a => a.pfId === x.id));
   shared = true;
   setFolderInfo();
 }
@@ -747,7 +796,7 @@ async function autoSicherung(force) {
     namen.sort();
     const heute = RS.todayISO(), letzte = namen.length ? namen[namen.length - 1].slice(10, 20) : null;
     if (!force && letzte && RS.addDays(letzte, 7) > heute) return;
-    await writeJSON(sd, `Sicherung ${heute}.json`, { erstellt: new Date().toISOString(), settings: S, archiv: ARCHIV.filter(a => !a.demo) });
+    await writeJSON(sd, `Sicherung ${heute}.json`, { erstellt: new Date().toISOString(), settings: S, archiv: ARCHIV.filter(a => !a.demo), proformas: PROFORMAS });
     if (!namen.includes(`Sicherung ${heute}.json`)) namen.push(`Sicherung ${heute}.json`);
     namen.sort();
     for (const n of namen.slice(0, Math.max(0, namen.length - 12))) { try { await sd.removeEntry(n); } catch { /* egal */ } }   // die letzten 12 Wochen behalten
@@ -757,7 +806,7 @@ async function autoSicherung(force) {
 }
 function afterSharedLoad() {
   autoSicherung();
-  renderTodoBadges();
+  renderTodoBadges(); renderProformas();
   if (inv) renderSavedBar();
   if (inv && !editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; changed(true); }
   if ($('v-archiv').classList.contains('on')) renderArchiv();
@@ -765,6 +814,7 @@ function afterSharedLoad() {
 }
 async function storeInv(rec) {
   if (rec.demo) return;   // Beispielbelege werden nirgends gespeichert
+  if (rec.belegart === 'proforma') return storePf(rec);
   if (shared) { const { r } = await dataDirs(); await writeJSON(r, rec.id + '.json', rec); }
   else LS.set('rs_archiv', ARCHIV.filter(a => !a.demo));
 }
@@ -870,8 +920,124 @@ async function saveFiles(files, year) {
 }
 const report = r => { if (r.fallback) showResult(r.files, r.where); else toast(`${r.n} Datei(en) gespeichert ${r.where}.`, 5000); };
 
+/* ---------- Proforma ---------- */
+async function storePf(rec) {
+  const i = PROFORMAS.findIndex(x => x.id === rec.id); if (i >= 0) PROFORMAS[i] = rec; else PROFORMAS.push(rec);
+  if (shared) await writeJSON((await dataDirs()).p, rec.id + '.json', rec); else LS.set('rs_proformas', PROFORMAS);
+}
+async function pfEintragWeg(id) {
+  if (shared) { try { await (await dataDirs()).p.removeEntry(id + '.json'); } catch (e) { if (e.name !== 'NotFoundError') throw e; } }
+  PROFORMAS = PROFORMAS.filter(x => x.id !== id);
+  if (!shared) LS.set('rs_proformas', PROFORMAS);
+}
+async function pfDateiWeg(rec) {
+  if (!shared) return;
+  try { await (await dirHandle.getDirectoryHandle('Proforma')).removeEntry(dateiBase(rec) + '.pdf'); } catch { /* gibt es nicht (mehr) */ }
+}
+async function saveProforma() {
+  const m = RS.calc(inv, S), hard = m.warn.filter(w => /fehlt\.|nicht zum Land/.test(w));
+  if (hard.length && !(await ask('Trotzdem speichern?\n\n' + hard.join('\n')))) return;
+  $('save').disabled = true; $('save').textContent = 'Speichere …';
+  try {
+    if (dirHandle && await ensurePerm()) await connectShared();
+    const schon = inv.pfId && ARCHIV.find(a => a.pfId === inv.pfId);
+    if (schon) { await ask(`Aus dieser Proforma gibt es schon die Rechnung ${schon.nr}. Sie wird nicht noch einmal gespeichert.`); return; }
+    const alt = offenerBeleg(), rec = JSON.parse(JSON.stringify(inv));
+    for (const k of ['nrAuto', '_kautionTouched', 'kopieVon', 'storno', 'storniertDurch', 'importiert', 'nachweise', 'aufgaben', 'versendet']) delete rec[k];
+    Object.assign(rec, { id: inv.pfId || 'p' + newId(), nr: '', gespeichert: new Date().toISOString(), summe: m.brutto });
+    rec.pfId = rec.id;
+    if (alt) {
+      for (const k of ['aufgaben', 'versendet']) if (alt[k]) rec[k] = JSON.parse(JSON.stringify(alt[k]));
+      if (belegInhalt(alt) !== belegInhalt(rec)) { if (rec.aufgaben) delete rec.aufgaben.druck; if (rec.versendet) rec.versendet.veraltet = true; }
+    }
+    const r = await saveFiles([['Proforma', dateiBase(rec) + '.pdf', await pdfBlob(RS.buildInvoicePdf(m, S, ICONS, AGB))]]);
+    await storePf(rec);
+    if (alt && dateiBase(alt) !== dateiBase(rec)) await pfDateiWeg(alt);
+    inv = JSON.parse(JSON.stringify(rec)); editingId = null; inv.datumAuto = false; inv.kaution.manuell = true;
+    fill(); changed(); renderProformas(); autoSicherung();
+    if (r.fallback) showResult(r.files, r.where); else toast(`Proforma gespeichert ${r.where}.`, 5000);
+  } catch (e) { console.error(e); await ask('Speichern hat nicht geklappt:\n' + (e && e.message || e)); }
+  finally { $('save').disabled = false; renderSavedBar(); }
+}
+const verwerfenOk = async () => !inv || istLeer(inv) || istGespeichert() || ask('Im Formular stehen Eingaben, die noch nicht gespeichert sind.\n\nVerwerfen?');
+async function openPf(p) {
+  if (inv.pfId !== p.id && !(await verwerfenOk())) return;
+  inv = JSON.parse(JSON.stringify(p)); editingId = null; inv.datumAuto = false; inv.kaution.manuell = true;
+  show('neu'); fill(); changed(); window.scrollTo(0, 0);
+}
+async function pfLoeschen(p) {
+  if (!(await ask(`Proforma für ${p.kunde.firma || p.kunde.name || 'ohne Namen'} (${[p.fz.marke, p.fz.modell].filter(Boolean).join(' ')}) löschen?\n\nEs geht keine Rechnungsnummer verloren, und ein Storno ist nicht nötig.`))) return;
+  try { await pfEintragWeg(p.id); await pfDateiWeg(p); } catch (e) { await ask('Löschen hat nicht geklappt:\n' + e.message); return; }
+  if (inv.pfId === p.id && !editingId) newInvoice();
+  renderProformas(); toast('Proforma gelöscht.');
+}
+let pfmRec = null;
+function pfmHinweis() {
+  const h = RS.todayISO(), d = $('pfmDatum').value, bez = $('pfmZahl').value !== 'ueberweisung', t = [];
+  if (d > h) {
+    t.push('Das Auto ist noch nicht übergeben. Springt der Kunde jetzt noch ab, brauchst du ein Storno. Sicherer ist es, die Rechnung erst am Tag der Übergabe zu erstellen.');
+    if (bez && d.slice(0, 7) !== h.slice(0, 7)) t.push('Geld und Übergabe liegen in verschiedenen Monaten: Die MwSt ist schon im Monat der Zahlung fällig. Kurz den Steuerberater fragen, ob er eine Anzahlungsrechnung will.');
+  }
+  $('pfmHint').innerHTML = t.length ? `<div class="warn" style="margin:4px 0 0">${t.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : '';
+}
+$('pfmDatum').oninput = $('pfmZahl').onchange = pfmHinweis;
+$('pfmNo').onclick = () => { $('pfModal').classList.remove('on'); pfmRec = null; };
+async function pfZuRechnung(p) {
+  if (inv.pfId === p.id && inv.belegart === 'proforma' && !istGespeichert()) { toast('Bitte zuerst die Änderungen an der Proforma speichern.', 5000); return; }
+  if (inv.pfId !== p.id && !(await verwerfenOk())) return;
+  pfmRec = p;
+  $('pfmSub').textContent = `${p.kunde.firma || p.kunde.name} · ${[p.fz.marke, p.fz.modell].filter(Boolean).join(' ')} · ${RS.eur(p.summe || 0)}. Die Rechnung bekommt die nächste freie Nummer und das heutige Datum.`;
+  $('pfmZahl').value = ['bar', 'karte'].includes(p.zahlart) ? p.zahlart : 'bezahlt';
+  $('pfmDatum').value = RS.todayISO(); pfmHinweis();
+  $('pfModal').classList.add('on');
+}
+$('pfmYes').onclick = async () => {
+  const p = pfmRec, tag = $('pfmDatum').value; if (!p) return;
+  if (!tag) { toast('Bitte das Datum der Übergabe eintragen.'); return; }
+  pfmRec = null; $('pfModal').classList.remove('on');
+  const r = JSON.parse(JSON.stringify(p)), d = RS.todayISO();
+  for (const k of ['aufgaben', 'versendet', 'gespeichert', 'summe', 'nrAuto']) delete r[k];
+  for (const k of PF_TEXTE) if (r.texte) delete r.texte[k];
+  Object.assign(r, { id: null, belegart: 'rechnung', nr: nextNr(d), datum: d, lieferdatum: tag, datumAuto: true, zahlart: $('pfmZahl').value, nachweise: [] });
+  inv = r; editingId = null; inv.kaution.manuell = true;
+  show('neu'); fill(); changed(); window.scrollTo(0, 0);
+  await onSave();
+};
+function renderPfBar(a, ok) {
+  const wer = esc(a.kunde.firma || a.kunde.name || '');
+  if (!ok) { $('savedBar').innerHTML = `<div class="warn">Proforma für <b>${wer}</b> hat Änderungen, die noch nicht gespeichert sind.</div>`; return; }
+  const v = a.versendet, druck = (a.aufgaben || {}).druck;
+  $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Proforma gespeichert</b> (${wer}), ohne Rechnungsnummer</div>
+    <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'} &nbsp;·&nbsp; ${!v ? '○ noch nicht per Mail geschickt' : v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am)}</div>
+    <div style="margin-top:6px"><button class="btn sm pri" id="sbPf">Bezahlt, Rechnung erstellen</button></div></div>`;
+  $('sbPf').onclick = () => pfZuRechnung(a);
+}
+function renderProformas() {
+  const l = [...PROFORMAS].sort((a, b) => (b.datum || '').localeCompare(a.datum || '')), n = l.length;
+  $('pfCard').style.display = n ? '' : 'none';
+  $('pfBanner').innerHTML = n ? `<div class="warn" style="background:#eaf3fb;border-color:#9cc7ea;color:#1e3a8a"><b>${n}</b> ${n === 1 ? 'Proforma ist' : 'Proformas sind'} noch offen. <a href="#" id="pfGo">Anzeigen</a></div>` : '';
+  if (n) $('pfGo').onclick = e => { e.preventDefault(); show('archiv'); window.scrollTo(0, 0); };
+  $('pfListe').innerHTML = l.map(p => `<tr><td>${RS.dateShort(p.datum)}</td><td>${esc(p.kunde.firma || p.kunde.name)}<br><span class="info">${esc(p.kunde.land)}</span></td>
+    <td>${esc(p.fz.marke)} ${esc(p.fz.modell)}<br><span class="info">${esc(p.fz.fin)}</span></td><td>${esc(RS.TYPES[p.typ].kurz)}</td><td style="text-align:right">${RS.eur(p.summe || 0)}</td>
+    <td>${p.versendet ? `<span class="pill p-ok" title="an ${esc(p.versendet.an || '')}">✉ ${RS.dateShort(p.versendet.am)}</span>` : ''}
+      <button class="btn sm pri" data-a="zahl" data-id="${esc(p.id)}">Bezahlt, Rechnung erstellen</button>
+      <button class="btn sm" data-a="open" data-id="${esc(p.id)}">Öffnen</button>
+      <button class="btn sm" data-a="mail" data-id="${esc(p.id)}">📧 Mail</button>
+      <button class="btn sm" data-a="wa" data-id="${esc(p.id)}">📋 WhatsApp</button>
+      <button class="btn sm" data-a="del" data-id="${esc(p.id)}">Löschen</button></td></tr>`).join('');
+}
+$('pfListe').onclick = async e => {
+  const b = e.target.closest('button'), p = b && PROFORMAS.find(x => x.id === b.dataset.id); if (!p) return;
+  if (b.dataset.a === 'zahl') await pfZuRechnung(p);
+  if (b.dataset.a === 'open') await openPf(p);
+  if (b.dataset.a === 'mail') await mailDialog(p);
+  if (b.dataset.a === 'wa') await waDialog(p);
+  if (b.dataset.a === 'del') await pfLoeschen(p);
+};
+
 async function onSave() {
   if (inv.belegart === 'pkv') return;   // Privatkaufvertrag: nur drucken, nicht speichern
+  if (inv.belegart === 'proforma') return saveProforma();
   const m = RS.calc(inv, S);
   const hard = m.warn.filter(w => /fehlt\.|nicht zum Land/.test(w) && !/prüfen/.test(w));
   if (hard.length && !(await ask('Trotzdem speichern?\n\n' + hard.join('\n')))) return;
@@ -882,6 +1048,8 @@ async function onSave() {
     if (!editingId && inv.nrAuto !== false) inv.nr = nextNr(inv.datum, inv.belegart);
     const dup = ARCHIV.find(a => a.nr === inv.nr && a.id !== editingId);
     if (dup && !(await ask(`Die Nummer ${inv.nr} gibt es schon (${dup.kunde.firma || dup.kunde.name}, ${RS.dateShort(dup.datum)}). Trotzdem speichern?`))) return;
+    const ausPf = inv.pfId && ARCHIV.find(a => a.pfId === inv.pfId && a.id !== editingId);
+    if (ausPf && !(await ask(`Aus dieser Proforma gibt es schon die Rechnung ${ausPf.nr}. Trotzdem noch eine Rechnung mit der Nummer ${inv.nr} speichern?`))) return;
     const rec = JSON.parse(JSON.stringify(inv));
     rec.id = editingId || newId();
     delete rec.nrAuto; delete rec._kautionTouched; delete rec.kopieVon;
@@ -916,6 +1084,7 @@ async function onSave() {
     if (i >= 0) { rec.kaution.status = ARCHIV[i].kaution.status; rec.kaution.erstattetAm = ARCHIV[i].kaution.erstattetAm; ARCHIV[i] = rec; } else ARCHIV.unshift(rec);
     sortArchiv(ARCHIV);
     await storeInv(rec);
+    if (rec.pfId) { try { await pfEintragWeg(rec.pfId); } catch (e) { console.warn(e); PROFORMAS = PROFORMAS.filter(x => x.id !== rec.pfId); } renderProformas(); }   // Rechnung steht, Proforma ist erledigt (das PDF bleibt im Ordner Proforma)
     renderKunden(); renderTodoBadges(); autoSicherung();
     if (r.fallback) showResult(r.files, r.where); else toast(`Gespeichert: ${r.n} Dateien ${r.where}.`, 5000);
     // Rechnung bleibt offen (Drucken und Mail beziehen sich auf sie), bis „Neue leere Rechnung“ gedrückt wird
@@ -930,7 +1099,7 @@ function openGutschrift(a) {
   const d = RS.todayISO();
   Object.assign(inv, { id: null, nr: nextNr(d), datum: d, lieferdatum: d, datumAuto: true, extras: [], texte: {}, nachweise: [], anzahlung: '',
     storno: { art: 'gutschrift', zuNr: a.nr, zuDatum: a.datum, grund: '' } });
-  delete inv.storniertDurch; inv.fz.preis = ''; inv.kaution = { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: true, status: 'offen' };
+  delete inv.pfId; delete inv.storniertDurch; inv.fz.preis = ''; inv.kaution = { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: true, status: 'offen' };
   editingId = null; show('neu'); fill(); changed(); $('fz_preis').focus();
 }
 async function stornieren(a) {
@@ -940,7 +1109,7 @@ async function stornieren(a) {
   const rec = JSON.parse(JSON.stringify(a));
   Object.assign(rec, { id: newId(), nr: nextNr(d), datum: d, lieferdatum: d, texte: {}, nachweise: [], anzahlung: '', gespeichert: new Date().toISOString(),
     storno: { art: 'storno', zuNr: a.nr, zuDatum: a.datum } });
-  delete rec.storniertDurch; rec.kaution = { an: false };
+  delete rec.pfId; delete rec.storniertDurch; rec.kaution = { an: false };
   const m = RS.calc(rec, S); rec.summe = m.brutto; rec.kautionBetragC = 0;
   const r = await saveAll(rec);
   ARCHIV.unshift(rec); await storeInv(rec);
@@ -1117,7 +1286,7 @@ async function kopieren(id) {
   if (inv && !istLeer(inv) && !istGespeichert() && !(await ask(`Im Formular stehen Eingaben, die noch nicht gespeichert sind.\n\nVerwerfen und Rechnung ${a.nr} als Vorlage nehmen?`))) return;
   const k = norm(JSON.parse(JSON.stringify(a))), d = RS.todayISO();
   // Verlauf des Originals gehört nicht in die neue Rechnung (gedruckt, verschickt, Nachweise, Storno, Import)
-  for (const x of ['aufgaben', 'versendet', 'nachweise', 'storno', 'storniertDurch', 'importiert', 'gespeichert', 'summe', 'kautionBetragC', 'korrektur', 'nrAuto']) delete k[x];
+  for (const x of ['aufgaben', 'versendet', 'nachweise', 'storno', 'storniertDurch', 'importiert', 'gespeichert', 'summe', 'kautionBetragC', 'korrektur', 'nrAuto', 'pfId']) delete k[x];
   k.kopieVon = { nr: a.nr, fin: a.fz.fin || '', km: a.fz.km || '', texte: Object.keys(a.texte || {}).length > 0 };
   Object.assign(k, { id: null, nr: nextNr(d), datum: d, lieferdatum: d, datumAuto: true, nachweise: [], texte: {}, anzahlung: '' });
   k.fz.fin = ''; k.fz.km = '';
@@ -1186,7 +1355,7 @@ function renderLuecken() {
   $('luecken').innerHTML = zeilen.length ? `<div class="card" style="padding:10px 14px;margin-bottom:12px;font-size:13px"><b>Nummern-Prüfung</b>${zeilen.join('')}</div>` : '';
 }
 function renderArchiv() {
-  renderTodoBadges(); renderLuecken();
+  renderTodoBadges(); renderProformas(); renderLuecken();
   const q = $('such').value.trim().toLowerCase(), nurOffen = $('nurOffen').checked;
   const rows = ARCHIV.filter(a => {
     if (nurOffen && !(a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen')) return false;
@@ -1275,12 +1444,13 @@ $('saveSettings').onclick = async () => {
   changed(); toast(shared ? 'Einstellungen gespeichert, gilt für alle PCs.' : 'Einstellungen gespeichert.');
 };
 $('sichernJetzt').onclick = async () => { if (!shared) { toast('Erst unter Einstellungen den Hauptordner wählen.'); return; } await autoSicherung(true); toast('Sicherung gespeichert in ' + dirHandle.name + '\\Daten\\Sicherungen.'); };
-$('backup').onclick = () => download(`Rechnungssystem-Sicherung-${RS.todayISO()}.json`, new Blob([JSON.stringify({ settings: S, archiv: ARCHIV }, null, 1)], { type: 'application/json' }));
+$('backup').onclick = () => download(`Rechnungssystem-Sicherung-${RS.todayISO()}.json`, new Blob([JSON.stringify({ settings: S, archiv: ARCHIV, proformas: PROFORMAS }, null, 1)], { type: 'application/json' }));
 $('restore').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.archiv)) throw new Error('keine Sicherung');
     if (!(await ask(`Sicherung mit ${d.archiv.length} Rechnungen einlesen? Das aktuelle Archiv wird ersetzt.`))) return;
-    S = Object.assign({}, RS.DEFAULT_SETTINGS, d.settings); ARCHIV = sortArchiv(d.archiv); await storeSettings(); if (shared) { for (const a of ARCHIV) await storeInv(a); } else LS.set('rs_archiv', ARCHIV); fillSettings(); renderArchiv(); toast('Sicherung eingelesen.');
+    S = Object.assign({}, RS.DEFAULT_SETTINGS, d.settings); ARCHIV = sortArchiv(d.archiv); await storeSettings(); if (shared) { for (const a of ARCHIV) await storeInv(a); } else LS.set('rs_archiv', ARCHIV);
+    if (Array.isArray(d.proformas)) { for (const x of d.proformas) await storePf(x); } fillSettings(); renderArchiv(); toast('Sicherung eingelesen.');
   } catch (err) { toast('Datei konnte nicht gelesen werden: ' + err.message); }
   e.target.value = '';
 };
@@ -1389,7 +1559,7 @@ async function pdfZeilen(file) {
 async function sammlePdfs(dir, pfad = '', tiefe = 0, out = []) {
   for await (const [name, h] of dir.entries()) {
     if (h.kind === 'file' && /\.pdf$/i.test(name)) out.push({ file: await h.getFile(), pfad: pfad + name });
-    else if (h.kind === 'directory' && tiefe < 3 && !/^(Daten|Nachweise|Steuerberater)$/i.test(name)) await sammlePdfs(h, pfad + name + '\\', tiefe + 1, out);
+    else if (h.kind === 'directory' && tiefe < 3 && !/^(Daten|Nachweise|Steuerberater|Proforma)$/i.test(name)) await sammlePdfs(h, pfad + name + '\\', tiefe + 1, out);
   }
   return out;
 }
@@ -1475,7 +1645,7 @@ $('impBtn').onclick = importStart;
 /* ---------- Rechnung per E-Mail ---------- */
 let mlAnh = [], mlRec = null;
 async function alsVersendetMerken() {
-  const rec = mlRec && ARCHIV.find(x => x.id === mlRec.id); if (!rec || rec.demo) return;
+  const rec = mlRec && (ARCHIV.find(x => x.id === mlRec.id) || PROFORMAS.find(x => x.id === mlRec.id)); if (!rec || rec.demo) return;
   rec.versendet = { am: RS.todayISO(), an: $('mlTo').value.trim() }; await storeInv(rec); renderArchiv(); renderSavedBar();
 }
 async function findeOriginal(name) {
@@ -1517,7 +1687,7 @@ async function pdfSeiten(files) {
   const lib = await getPdfjs(), out = [];
   for (const [fi, f] of files.entries()) {
     const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
-    for (let n = 1; n <= doc.numPages; n++) out.push({ doc, n, name: fi ? 'Kaution' + (doc.numPages > 1 ? ', Seite ' + n : '') : n === 1 ? 'Seite 1 (Rechnung)' : 'Seite ' + n });
+    for (let n = 1; n <= doc.numPages; n++) out.push({ doc, n, name: fi ? 'Kaution' + (doc.numPages > 1 ? ', Seite ' + n : '') : n === 1 ? 'Seite 1' : 'Seite ' + n });
   }
   return out;
 }
@@ -1532,7 +1702,7 @@ function waStatus(t, ok) { const e = $('waStatus'); e.innerHTML = t; e.style.css
 async function waDialog(a) {
   const lauf = ++waLauf, alt = () => lauf !== waLauf;
   waFiles = [];
-  $('waTitle').textContent = `Rechnung ${a.nr} für WhatsApp`;
+  $('waTitle').textContent = a.belegart === 'proforma' ? 'Proforma für WhatsApp' : `Rechnung ${a.nr} für WhatsApp`;
   waStatus('Rechnung wird kopiert …'); $('waSeiten').innerHTML = ''; $('waShare').style.display = 'none';
   $('waHint').textContent = 'Kopiert wird ein Bild der Seite, keine PDF-Datei. Browser erlauben das Kopieren von PDF-Dateien nicht.';
   $('waModal').classList.add('on');
@@ -1567,17 +1737,18 @@ $('waShare').onclick = async () => { try { await navigator.share({ files: waFile
 $('waBtn').onclick = async () => {
   if (istLeer(inv)) { toast('Das Formular ist leer, es gibt nichts zu kopieren. Gespeicherte Rechnungen findest du im Archiv.', 6000); return; }
   if (!istGespeichert()) { if (!(await ask('Dieser Stand ist noch nicht gespeichert.\n\nJetzt speichern und dann für WhatsApp kopieren?'))) return; await onSave(); if (!istGespeichert()) return; }
-  await waDialog(JSON.parse(JSON.stringify({ ...inv, id: editingId })));
+  await waDialog(JSON.parse(JSON.stringify({ ...inv, id: editingId || inv.id })));
 };
 async function mailDialog(a) {
   if (S.gClient) ladeGis().catch(() => {});   // vorab laden, damit beim Senden nichts mehr wartet
   const F = S.firma, m = RS.calc(a, S); mlRec = a;
   mlAnh = await belegPdfs(a, m);
   const art = a.belegart === 'pkv' ? 'den Kaufvertrag' : a.storno ? (a.storno.art === 'storno' ? 'die Stornorechnung' : 'die Gutschrift') : a.belegart === 'vermittlung' ? 'die Vermittlungsrechnung' : a.belegart === 'provision' ? 'unsere Rechnung über die Vermittlungsprovision' : 'unsere Rechnung';
-  $('mlTitle').textContent = `Rechnung ${a.nr} per E-Mail`;
+  const PF = a.belegart === 'proforma', auto = [a.fz.marke, a.fz.modell].filter(Boolean).join(' ');
+  $('mlTitle').textContent = PF ? 'Proforma per E-Mail' : `Rechnung ${a.nr} per E-Mail`;
   $('mlTo').value = a.kunde.email || '';
-  $('mlSub').value = `Rechnung ${a.nr} – ${F.name}`;
-  $('mlBody').value = `${a.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\n${`anbei erhalten Sie ${art} Nr. ${a.nr} vom ${RS.dateShort(a.datum)} für das Fahrzeug ${[a.fz.marke, a.fz.modell].filter(Boolean).join(' ')}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}.`}\n\nBei Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}${F.mobil ? ' · Mobil ' + F.mobil : ''}\n${F.email || ''}`;
+  $('mlSub').value = PF ? `Proforma-Rechnung ${auto} – ${F.name}` : `Rechnung ${a.nr} – ${F.name}`;
+  $('mlBody').value = `${a.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\n${PF ? `anbei erhalten Sie unsere Proforma-Rechnung vom ${RS.dateShort(a.datum)} für das Fahrzeug ${auto}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}. Die Rechnung mit Rechnungsnummer erhalten Sie bei der Übergabe.` : `anbei erhalten Sie ${art} Nr. ${a.nr} vom ${RS.dateShort(a.datum)} für das Fahrzeug ${[a.fz.marke, a.fz.modell].filter(Boolean).join(' ')}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}.`}\n\nBei Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}${F.mobil ? ' · Mobil ' + F.mobil : ''}\n${F.email || ''}`;
   $('mlFiles').textContent = 'Anhang: ' + mlAnh.map(f => f.name).join(', ');
   const kannTeilen = !!(navigator.canShare && navigator.canShare({ files: mlAnh }));
   const gmail = !!S.gClient;
@@ -1647,7 +1818,7 @@ $('mlSend').onclick = async () => {
   try {
     await gmailSenden({ from: `${hdr(S.firma.name || 'Automobilzentrum Rhein-Main')} <${S.absender || S.firma.email}>`, to, bcc: S.bcc, subject: $('mlSub').value, text: $('mlBody').value, files: mlAnh });
     await alsVersendetMerken(); $('mailModal').classList.remove('on');
-    toast(`✓ Rechnung an ${to} gesendet${S.bcc ? ', Kopie an ' + S.bcc : ''}.`, 6000);
+    toast(`✓ ${mlRec && mlRec.belegart === 'proforma' ? 'Proforma' : 'Rechnung'} an ${to} gesendet${S.bcc ? ', Kopie an ' + S.bcc : ''}.`, 6000);
   } catch (e) { console.error(e); ask('Senden hat nicht geklappt:\n' + e.message + '\n\nPrüfe unter Einstellungen die Google-Verbindung.'); }
   finally { btn.disabled = false; btn.textContent = '📤 Jetzt senden'; }
 };
