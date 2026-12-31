@@ -96,8 +96,8 @@ function monthsBetween(ezStr, refIso) {
 }
 
 function fileBase(inv) {
-  if (inv.belegart === 'proforma') {   // keine Nummer: Datum, Auto, Kunde und FIN-Ende halten die Dateinamen auseinander
-    const p = ['Proforma', inv.datum, inv.fz.marke, inv.fz.modell, inv.kunde.firma || inv.kunde.name, String(inv.fz.fin || '').slice(-6)];
+  if (inv.belegart === 'bestellung') {   // keine Nummer: Datum, Auto, Kunde und FIN-Ende halten die Dateinamen auseinander
+    const p = ['Bestellung', inv.datum, inv.fz.marke, inv.fz.modell, inv.kunde.firma || inv.kunde.name, String(inv.fz.fin || '').slice(-6)];
     return p.filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
   }
   const parts = [inv.nr, inv.fz.marke, inv.fz.modell, inv.belegart === 'pkv' ? 'Privatkaufvertrag' : (inv.kunde.land || 'Deutschland'), inv.belegart === 'vermittlung' ? 'Vermittlung' : inv.belegart === 'provision' ? 'Provision' : ''];
@@ -117,7 +117,7 @@ const LAND_X = {
   'Libanon': ['Liban', 'Lebanon'], 'Jordanien': ['Jordanie', 'Jordan'], 'Senegal': ['Sénégal', 'Senegal'], 'Deutschland': ['Allemagne', 'Germany']
 };
 const LBL = {
-  'RECHNUNG': ['FACTURE', 'INVOICE'], 'PROFORMA-RECHNUNG': ['FACTURE PRO FORMA', 'PROFORMA INVOICE'], 'PROFORMA, KEINE RECHNUNG': ['PRO FORMA, NE VAUT PAS FACTURE', 'PROFORMA, NOT AN INVOICE'],
+  'RECHNUNG': ['FACTURE', 'INVOICE'], 'VERBINDLICHE BESTELLUNG': ['BON DE COMMANDE FERME', 'BINDING ORDER'], 'Anzahlung': ['Acompte', 'Down payment'], 'Rest bei Übergabe': ['Solde à la remise', 'Balance on handover'],
   'Gesamtpreis': ['Prix total', 'Total price'], 'STORNORECHNUNG': ['ANNULATION', 'CANCELLATION'], 'GUTSCHRIFT': ['AVOIR', 'CREDIT NOTE'], 'KAUTION': ['CAUTION', 'DEPOSIT'], 'ERSTATTUNG': ['REMBOURSEMENT', 'REFUND'],
   'Rechnung Nr.:': ['Facture n° :', 'Invoice no.:'], 'Storno Nr.:': ['Annulation n° :', 'Cancellation no.:'], 'Gutschrift Nr.:': ['Avoir n° :', 'Credit note no.:'], 'Kaution Nr.:': ['Caution n° :', 'Deposit no.:'],
   'Rechnungsdatum:': ['Date :', 'Date:'], 'Datum:': ['Date :', 'Date:'], 'Lieferdatum:': ['Livraison :', 'Delivery:'],
@@ -153,7 +153,7 @@ function calc(inv, S) {
   if (inv.belegart === 'vermittlung') return calcVermittlung(inv, S);
   if (inv.belegart === 'pkv') return calcPkv(inv, S);
   if (inv.belegart === 'provision') return calcProvision(inv, S);
-  if (inv.belegart === 'proforma') return calcProforma(inv, S);
+  if (inv.belegart === 'bestellung') return calcBestellung(inv, S);
   const T = TYPES[inv.typ];
   const F = S.firma;
   const land = inv.kunde.land || 'Deutschland';
@@ -307,53 +307,181 @@ function calc(inv, S) {
   };
 }
 
-/* ---------- Proforma (keine Rechnung: ohne Nummer, ohne ausgewiesene USt, § 14c UStG) ---------- */
-function calcProforma(inv, S) {
-  const m = calc({ ...inv, belegart: 'rechnung', nr: '', storno: undefined }, S);
-  const { G, T, F, land } = m, X = G.X, lx = G.land(land), ov = inv.texte || {};
-  m.inv = inv; m.proforma = true; m.title = 'PROFORMA-RECHNUNG'; m.nrLabel = '';
+/* ---------- Verbindliche Bestellung (keine Rechnung: ohne Nummer, ohne ausgewiesene USt, § 14c UStG) ---------- */
+const BINDUNG_TAGE = 10;
+const SCHADEN_PROZENT = 10;   // höchste Pauschale, die der BGH bei Gebrauchtwagen gebilligt hat (14.04.2010, VIII ZR 123/09); mehr nur mit Nachweis
+function calcBestellung(inv, S) {
+  const m = calc({ ...inv, belegart: 'rechnung', nr: '', storno: undefined, bemerkung: '', zahlart: 'ueberweisung' }, S);
+  const { G, T, F, land } = m, X = G.X, lx = G.land(land), ov = inv.texte || {}, b = inv.bst || {};
+  const privat = inv.kundentyp !== 'gewerbe', online = b.abschluss === 'online';
+  Object.assign(m, { inv, bestellung: true, title: 'VERBINDLICHE BESTELLUNG', nrLabel: '', privat, widerruf: privat && online, zusatz: privat, verkuerzt: m.gesondert });
   // Preise als Endpreis zeigen, keine Netto- und keine USt-Zeile
   if (T.mode === 'regel' && inv.preisModus === 'netto') {
     m.pos.forEach(p => { p.betrag = Math.round(p.betrag * 1.19); });
     m.pos[m.pos.length - 1].betrag += m.brutto - m.pos.reduce((a, p) => a + p.betrag, 0);   // Rundungscent
   }
   m.showNetto = false;
-  const anz = cents(inv.anzahlung), kaution = m.kautionAn ? m.kautionBetrag : 0, offen = m.brutto - anz + kaution;
+  const anz = cents(inv.anzahlung), kaution = m.kautionAn ? m.kautionBetrag : 0, rest = m.brutto - anz + kaution;
+  m.schaden = Math.round(m.pos[0].betrag * SCHADEN_PROZENT / 100);
   m.totals = [[G.L('Gesamtpreis'), eur(m.brutto), true]];
-  if (anz) m.totals.push([G.L('abzgl. Anzahlung'), '− ' + eur(anz)], [G.L('Restbetrag'), eur(m.brutto - anz), true]);
-  if (kaution) m.totals.push([G.L('zzgl. Kaution (separater Beleg)'), eur(kaution)], [G.L('Zu zahlen gesamt'), eur(offen), true]);
+  if (kaution) m.totals.push([G.L('zzgl. Kaution (separater Beleg)'), eur(kaution)], [G.L('Zu zahlen gesamt'), eur(m.brutto + kaution), true]);
+  if (anz) m.totals.push([G.L('Anzahlung'), eur(anz)], [G.L('Rest bei Übergabe'), eur(rest), true]);
   m.kautionAn = false; m.frist = null;   // die Kautionsrechnung entsteht erst mit der Rechnung
 
-  const mk = (k, label, t, xo, fixed) => {
+  const alt = {}; m.items.forEach(i => { alt[i.k] = i; });
+  const items = [];
+  const add = (k, label, t, xo, fixed) => {
     const has = !fixed && typeof ov[k] === 'string', changed = has && ov[k] !== t;
-    return { k, label, std: t, t: has ? ov[k] : t, x: changed ? null : X(xo || {}), changed, fixed: !!fixed };
+    items.push({ k, label, std: t, t: has ? ov[k] : t, x: changed ? null : X(xo || {}), changed, fixed: !!fixed });
   };
-  const neu = {
-    intro: mk('intro', 'Einleitung', 'wie besprochen erhalten Sie unsere Proforma-Rechnung für folgendes Fahrzeug:', { fr: 'comme convenu, voici notre facture pro forma pour le véhicule suivant :', en: 'as discussed, please find our proforma invoice for the following vehicle:' })
-  };
-  if (T.mode === 'regel') neu.steuer = mk('steuer', 'Steuerhinweis', 'Der Preis enthält die deutsche Umsatzsteuer. Sie wird erst auf der Rechnung ausgewiesen.', { fr: 'Le prix comprend la TVA allemande. Elle ne sera indiquée que sur la facture.', en: 'The price includes German VAT. It will only be shown on the invoice.' });
-  if (T.mode === 'diff') neu.steuer = mk('steuer', 'Steuerhinweis', 'Verkauf mit Differenzbesteuerung gemäß § 25a UStG (Gebrauchtgegenstände / Sonderregelung). Die Umsatzsteuer wird auch auf der Rechnung nicht gesondert ausgewiesen.', { fr: 'Vente sous le régime de la marge (§ 25a UStG, biens d’occasion). La TVA ne sera pas non plus indiquée séparément sur la facture.', en: 'Sale under the margin scheme (Sec. 25a German VAT Act, second-hand goods). VAT will not be shown separately on the invoice either.' });
-  if (kaution) neu.kaution = mk('kaution', 'Hinweis Kaution', `Zusätzlich wird eine Kaution in Höhe von ${eur(kaution)} fällig. Sie erhalten dafür mit der Rechnung einen eigenen Beleg. Die Kaution wird nach Vorlage der Nachweise zurückerstattet.`,
-    { fr: `En outre, une caution de ${eur(kaution)} est due. Un document séparé vous sera remis avec la facture. Elle sera remboursée sur présentation des justificatifs.`, en: `In addition, a security deposit of ${eur(kaution)} is payable. You will receive a separate document with the invoice. It will be refunded upon presentation of the required proof.` });
+  const nimm = k => { if (alt[k]) items.push(alt[k]); };
+  add('intro', 'Einleitung', `Der Käufer bestellt beim ${F.name} verbindlich folgendes gebrauchtes Fahrzeug:`, { fr: `L’acheteur commande de manière ferme auprès de ${F.name} le véhicule d’occasion suivant :`, en: `The buyer places a binding order with ${F.name} for the following used vehicle:` });
+  add('maengel', 'Bekannte Mängel', `Bekannte Mängel und Unfallschäden: ${String(b.maengel || '').trim() || '________________________________________'}`, { fr: 'Défauts et dommages d’accident connus : voir ci-dessus', en: 'Known defects and accident damage: see above' }, true);
+  // online hat der Käufer das Auto oft nicht gesehen, „wie besichtigt“ wäre dann falsch
+  if (alt.zustand && b.abschluss === 'online') add('zustand', 'Zustand / Unfall', 'Das Fahrzeug ist ein Gebrauchtfahrzeug und wird in gebrauchtem Zustand verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.',
+    { fr: 'Le véhicule est un véhicule d’occasion vendu en l’état d’usage. Des dommages d’accident (même réparés), des dommages antérieurs et des retouches de peinture peuvent être présents et sont pris en compte dans le prix.', en: 'This is a used vehicle sold in used condition. Accident damage (including repaired damage), previous damage and repainting may be present and are reflected in the price.' });
+  else nimm('zustand');
+  if (inv.bemerkung) add('bemerkung', 'Eigene Bemerkung', inv.bemerkung, null, true);
+  if (T.mode === 'regel') add('steuer', 'Steuerhinweis', 'Der Preis enthält die deutsche Umsatzsteuer. Sie wird erst auf der Rechnung ausgewiesen.', { fr: 'Le prix comprend la TVA allemande. Elle ne sera indiquée que sur la facture.', en: 'The price includes German VAT. It will only be shown on the invoice.' });
+  else if (T.mode === 'diff') add('steuer', 'Steuerhinweis', 'Verkauf mit Differenzbesteuerung gemäß § 25a UStG (Gebrauchtgegenstände / Sonderregelung). Die Umsatzsteuer wird auch auf der Rechnung nicht gesondert ausgewiesen.', { fr: 'Vente sous le régime de la marge (§ 25a UStG, biens d’occasion). La TVA ne sera pas non plus indiquée séparément sur la facture.', en: 'Sale under the margin scheme (Sec. 25a German VAT Act, second-hand goods). VAT will not be shown separately on the invoice either.' });
+  else nimm('steuer');
+  nimm('pflicht');
+  if (m.verkuerzt) add('gewaehrKurz', 'Gewährleistung', 'Gewährleistungsverkürzung auf 12 Monate, siehe gesonderte Vereinbarung.', { fr: 'Garantie réduite à 12 mois, voir l’accord séparé.', en: 'Warranty reduced to 12 months, see separate agreement.' });
+  else nimm('gewaehr');
+  if (kaution) add('kaution', 'Hinweis Kaution', `Zusätzlich wird eine Kaution in Höhe von ${eur(kaution)} fällig. Der Käufer erhält dafür mit der Rechnung einen eigenen Beleg. Die Kaution wird nach Vorlage der Nachweise zurückerstattet.`,
+    { fr: `En outre, une caution de ${eur(kaution)} est due. Un document séparé sera remis avec la facture. Elle sera remboursée sur présentation des justificatifs.`, en: `In addition, a security deposit of ${eur(kaution)} is payable. A separate document will be issued with the invoice. It will be refunded upon presentation of the required proof.` });
   const zweck = [inv.kunde.firma || inv.kunde.name, [inv.fz.marke, inv.fz.modell].filter(Boolean).join(' '), inv.fz.fin && 'FIN ' + inv.fz.fin].filter(Boolean).join(', ') || '—';
-  const konto = `${F.name}, ${F.bank}, IBAN ${F.iban}, BIC ${F.bic}`;
-  const za = ['bar', 'karte'].includes(inv.zahlart) ? inv.zahlart : 'ueberweisung';
-  neu.zahlung = mk('zahlung', 'Zahlungsbedingung', {
-    ueberweisung: `Bitte überweisen Sie ${eur(offen)} auf folgendes Konto: ${konto}. Verwendungszweck: ${zweck}`,
-    bar: 'Zahlung in bar bei Übergabe des Fahrzeugs.', karte: 'Zahlung per Karte bei Übergabe des Fahrzeugs.' }[za], {
-    ueberweisung: { fr: `Veuillez virer ${eur(offen)} sur le compte suivant : ${konto}. Motif : ${zweck}`, en: `Please transfer ${eur(offen)} to the following account: ${konto}. Reference: ${zweck}` },
-    bar: { fr: 'Paiement en espèces à la remise du véhicule.', en: 'Payment in cash on handover of the vehicle.' },
-    karte: { fr: 'Paiement par carte à la remise du véhicule.', en: 'Payment by card on handover of the vehicle.' } }[za]);
-  const items = m.items.filter(i => i.k !== 'steuer' || !neu.steuer).map(i => neu[i.k] || i);
-  if (neu.steuer) items.splice(items.findIndex(i => i.k === 'intro') + 1, 0, neu.steuer);
-  items.splice(items.findIndex(i => i.k === 'intro') + 1, 0, mk('proforma', 'Hinweis Proforma', 'Diese Proforma ist keine Rechnung im Sinne des Umsatzsteuergesetzes und berechtigt nicht zum Vorsteuerabzug. Die Rechnung mit Rechnungsnummer erhalten Sie bei Übergabe des Fahrzeugs.',
-    { fr: 'Cette facture pro forma n’est pas une facture au sens de la loi sur la TVA et n’ouvre pas droit à déduction. La facture numérotée vous sera remise avec le véhicule.', en: 'This proforma is not an invoice within the meaning of the VAT Act and does not entitle you to deduct input tax. You will receive the numbered invoice on handover of the vehicle.' }, true));
+  const konto = `${F.name}, ${F.bank}, IBAN ${F.iban}, BIC ${F.bic}`, za = ['bar', 'karte'].includes(inv.zahlart) ? inv.zahlart : 'ueberweisung';
+  const anzT = anz ? [`Die Anzahlung von ${eur(anz)} ist nach Bestätigung der Bestellung fällig. `, `L’acompte de ${eur(anz)} est dû après confirmation de la commande. `, `The down payment of ${eur(anz)} is due once the order has been confirmed. `] : ['', '', ''];
+  const kt = [`Konto: ${konto}. Verwendungszweck: ${zweck}`, `Compte : ${konto}. Motif : ${zweck}`, `Account: ${konto}. Reference: ${zweck}`];
+  const Z = { ueberweisung: [`Zahlung per Überweisung nach Bestätigung der Bestellung, spätestens vor der Übergabe. ${kt[0]}`, `Paiement par virement après confirmation de la commande, au plus tard avant la remise. ${kt[1]}`, `Payment by bank transfer after confirmation of the order, at the latest before handover. ${kt[2]}`],
+    bar: ['Zahlung in bar bei Übergabe des Fahrzeugs.' + (anz ? ' ' + kt[0] : ''), 'Paiement en espèces à la remise du véhicule.' + (anz ? ' ' + kt[1] : ''), 'Payment in cash on handover of the vehicle.' + (anz ? ' ' + kt[2] : '')],
+    karte: ['Zahlung per Karte bei Übergabe des Fahrzeugs.' + (anz ? ' ' + kt[0] : ''), 'Paiement par carte à la remise du véhicule.' + (anz ? ' ' + kt[1] : ''), 'Payment by card on handover of the vehicle.' + (anz ? ' ' + kt[2] : '')] }[za];
+  add('zahlung', 'Zahlung', anzT[0] + Z[0], { fr: anzT[1] + Z[1], en: anzT[2] + Z[2] });
+  add('bindung', 'Bindung', `Der Käufer ist an diese Bestellung ${BINDUNG_TAGE} Tage gebunden. Der Kaufvertrag kommt zustande, wenn der Verkäufer die Bestellung innerhalb dieser Frist unterschreibt, in Textform (z. B. per E-Mail oder WhatsApp) bestätigt oder das Fahrzeug übergibt.`,
+    { fr: `L’acheteur est lié par cette commande pendant ${BINDUNG_TAGE} jours. Le contrat de vente est conclu lorsque le vendeur, dans ce délai, signe la commande, la confirme par écrit (p. ex. par e-mail ou WhatsApp) ou remet le véhicule.`, en: `The buyer is bound by this order for ${BINDUNG_TAGE} days. The purchase contract is concluded when, within this period, the seller signs the order, confirms it in text form (e.g. by e-mail or WhatsApp) or hands over the vehicle.` });
+  const wr = m.widerruf ? [' Das gesetzliche Widerrufsrecht bleibt davon unberührt.', ' Le droit légal de rétractation n’en est pas affecté.', ' The statutory right of withdrawal remains unaffected.'] : ['', '', ''];
+  add('schaden', 'Schadensersatz', `Nimmt der Käufer das Fahrzeug nach Vertragsschluss trotz angemessener Nachfrist nicht ab und verlangt der Verkäufer Schadensersatz, beträgt dieser ${SCHADEN_PROZENT} % des Kaufpreises, hier ${eur(m.schaden)}. Der Betrag ist höher anzusetzen, wenn der Verkäufer einen höheren Schaden nachweist. Er ist niedriger anzusetzen oder entfällt, wenn der Käufer nachweist, dass ein geringerer oder überhaupt kein Schaden entstanden ist.${anz ? ' Eine geleistete Anzahlung wird auf den Schadensersatz angerechnet, ein Rest wird zurückgezahlt.' : ''}${wr[0]}`,
+    { fr: `Si, après la conclusion du contrat, l’acheteur ne prend pas livraison du véhicule malgré un délai supplémentaire raisonnable et que le vendeur demande des dommages-intérêts, ceux-ci s’élèvent à ${SCHADEN_PROZENT} % du prix de vente, soit ${eur(m.schaden)}. Le montant est plus élevé si le vendeur prouve un préjudice supérieur. Il est réduit ou supprimé si l’acheteur prouve un préjudice inférieur ou l’absence de préjudice.${anz ? ' L’acompte versé est imputé sur les dommages-intérêts et le solde est remboursé.' : ''}${wr[1]}`,
+      en: `If, after conclusion of the contract, the buyer fails to take delivery despite a reasonable additional period and the seller claims damages, these amount to ${SCHADEN_PROZENT} % of the purchase price, here ${eur(m.schaden)}. The amount is higher if the seller proves greater damage. It is lower or does not apply if the buyer proves that less damage or no damage at all was incurred.${anz ? ' A down payment already made is set off against the damages and any remainder is refunded.' : ''}${wr[2]}` });
+  // neben der Pauschale nur, was das Gesetz ohnehin gibt (§§ 280, 286, 288, 304 BGB); nichts doppelt, sonst kippt die Pauschale
+  add('verzug', 'Verzug', 'Zahlt der Käufer nicht rechtzeitig oder nimmt er das Fahrzeug nicht rechtzeitig ab, schuldet er nach den gesetzlichen Voraussetzungen zusätzlich Verzugszinsen und den Ersatz der erforderlichen Kosten für Unterstellung und Rechtsverfolgung, soweit sie nicht schon durch den Schadensersatz abgegolten sind.',
+    { fr: 'En cas de retard de paiement ou de prise de livraison, l’acheteur doit en outre, dans les conditions légales, les intérêts de retard et les frais nécessaires de garde et de recouvrement, dans la mesure où ils ne sont pas déjà couverts par les dommages-intérêts.', en: 'If the buyer pays or takes delivery late, the buyer also owes, subject to the statutory requirements, default interest and the necessary costs of storage and legal enforcement, insofar as these are not already covered by the damages.' });
+  // Rechtswahl: UN-Kaufrecht gilt sonst bei ausländischen Firmen; bei Verbrauchern bleibt der Schutz des Heimatlands (Art. 6 Rom I, EuGH C-191/15), ein Gerichtsstand geht dort nicht
+  const inland = T.region === 'inland';
+  if (privat && !inland) add('recht', 'Recht', 'Es gilt deutsches Recht unter Ausschluss des UN-Kaufrechts. Zwingende Vorschriften zum Schutz der Verbraucher in dem Staat, in dem der Käufer seinen gewöhnlichen Aufenthalt hat, bleiben unberührt.',
+    { fr: 'Le droit allemand s’applique, à l’exclusion de la CVIM. Les dispositions impératives de protection des consommateurs de l’État de résidence habituelle de l’acheteur restent applicables.', en: 'German law applies, excluding the UN Convention on Contracts for the International Sale of Goods (CISG). Mandatory consumer protection provisions of the country of the buyer’s habitual residence remain unaffected.' });
+  if (!privat) add('recht', 'Recht und Gerichtsstand', `Es gilt deutsches Recht unter Ausschluss des UN-Kaufrechts. Erfüllungsort für Zahlung und Übergabe ist der Sitz des Verkäufers. ${inland ? 'Ist der Käufer Kaufmann, ist Gerichtsstand' : 'Ausschließlicher Gerichtsstand ist'} der Sitz des Verkäufers.`,
+    { fr: `Le droit allemand s’applique, à l’exclusion de la CVIM. Le lieu d’exécution du paiement et de la remise est le siège du vendeur. Le tribunal ${inland ? 'compétent, si l’acheteur est commerçant,' : 'exclusivement compétent'} est celui du siège du vendeur.`, en: `German law applies, excluding the CISG. The place of performance for payment and handover is the seller’s registered office. ${inland ? 'If the buyer is a merchant, the place of jurisdiction is' : 'The exclusive place of jurisdiction is'} the seller’s registered office.` });
+  add('hinweis', 'Hinweis', `Diese Bestellung ist keine Rechnung. Die Rechnung erhält der Käufer bei Übergabe des Fahrzeugs.${m.widerruf ? ' Die Widerrufsbelehrung und das Widerrufsformular sind beigefügt.' : ''}${S && S.agbAnhaengen ? ' Es gelten ergänzend die beigefügten AGB.' : ''}`,
+    { fr: `Cette commande n’est pas une facture. La facture est remise avec le véhicule.${m.widerruf ? ' Les informations et le formulaire de rétractation sont joints.' : ''}${S && S.agbAnhaengen ? ' Les CGV jointes s’appliquent à titre complémentaire.' : ''}`,
+      en: `This order is not an invoice. The buyer receives the invoice on handover of the vehicle.${m.widerruf ? ' The withdrawal instructions and form are attached.' : ''}${S && S.agbAnhaengen ? ' The attached terms and conditions apply in addition.' : ''}` }, true);
   m.items = items;
-  const get = k => items.find(i => i.k === k) || { t: '', x: null };
-  Object.assign(m, { anrede: get('anrede'), intro: get('intro'), zahlung: get('zahlung'), gruss: get('gruss') });
-  m.texte = items.filter(i => !['anrede', 'intro', 'zahlung', 'gruss'].includes(i.k)).filter(i => i.t && i.t.trim());
-  if (anz && (T.mode === 'regel' || T.mode === 'diff')) m.warn.push('Anzahlung schon erhalten: Die MwSt darauf ist im Monat der Zahlung fällig. Kurz mit dem Steuerberater klären.');
+  m.intro = items[0]; m.texte = items.slice(1).filter(i => i.t && i.t.trim());
+  const leer = { t: '', x: null }; m.anrede = leer; m.gruss = leer; m.zahlung = leer;
+
+  m.warn = m.warn.filter(w => !/^USt-IdNr\. des Käufers vor Übergabe/.test(w));
+  if (!inv.kunde.strasse || !inv.kunde.plzort) m.warn.push('Anschrift des Käufers fehlt.');
+  if (!String(b.maengel || '').trim()) m.warn.push('Angabe zu bekannten Mängeln fehlt. Gibt es keine, trag „keine bekannt“ ein.');
+  if (T.region !== 'inland' && !anz) m.warn.push('Käufer aus dem Ausland: Nimm eine Anzahlung von mindestens 10 %. Schadensersatz im Ausland einzutreiben ist schwer, mit der Anzahlung kannst du ihn verrechnen.');
+  if (m.widerruf) {
+    m.warn.push('Privatkunde online: Er kann bis 14 Tage nach Erhalt des Autos widerrufen. Dann gibt es keinen Schadensersatz.');
+    if (!cents(b.rueck)) m.warn.push('Rücktransport leer: Bei einem Widerruf zahlst du den Rücktransport. Mit einem geschätzten Betrag zahlt ihn der Kunde.');
+  }
   return m;
+}
+
+// AGB als Anlage der Bestellung: gleiche AGB, aber mit Wortlaut passend zur Bestellung. Die 10 % stehen in agb.json und in SCHADEN_PROZENT, beide zusammen ändern.
+function agbBestellung(agb) {
+  const R = [['schriftlich bestätigt hat', 'in Textform bestätigt hat'], 
+    ['wenn dies auf der Rechnung gesondert vereinbart ist', 'wenn dies gesondert vereinbart ist'], ['(in diesem Abschnitt und auf der Rechnung)', '(in diesem Abschnitt, in der Bestellung und auf der Rechnung)']];
+  return agb.map(p => ({ ...p, t: R.reduce((t, [a, b]) => t.replace(a, b), p.t) }));
+}
+// Amtliches Muster (Anlage 1 und 2 EGBGB, Fassung ab 19.06.2026), Kauf einer Ware, ohne Online-Widerrufsfunktion. Wortlaut nicht ändern.
+function widerrufTexte(m) {
+  const F = m.F, l = m.G.lang, k = cents((m.inv.bst || {}).rueck), eurK = k ? eur(k).replace(' €', '') : '';
+  const wer = `${F.name}, ${F.strasse}, ${F.plzort}, Tel. ${F.tel}, E-Mail: ${F.email}`;
+  const de = { titel: 'Widerrufsbelehrung', teile: [['Widerrufsrecht', [
+    'Sie haben das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen.',
+    'Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag, an dem Sie oder ein von Ihnen benannter Dritter, der nicht der Beförderer ist, die Waren in Besitz genommen haben bzw. hat.',
+    `Um Ihr Widerrufsrecht auszuüben, müssen Sie uns (${wer}) mittels einer eindeutigen Erklärung (z. B. ein mit der Post versandter Brief oder eine E-Mail) über Ihren Entschluss, diesen Vertrag zu widerrufen, informieren. Sie können dafür das beigefügte Muster-Widerrufsformular verwenden, das jedoch nicht vorgeschrieben ist.`,
+    'Zur Wahrung der Widerrufsfrist reicht es aus, dass Sie die Mitteilung über die Ausübung des Widerrufsrechts vor Ablauf der Widerrufsfrist absenden.']],
+  ['Folgen des Widerrufs', [
+    'Wenn Sie diesen Vertrag widerrufen, haben wir Ihnen alle Zahlungen, die wir von Ihnen erhalten haben, einschließlich der Lieferkosten (mit Ausnahme der zusätzlichen Kosten, die sich daraus ergeben, dass Sie eine andere Art der Lieferung als die von uns angebotene, günstigste Standardlieferung gewählt haben), unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurückzuzahlen, an dem die Mitteilung über Ihren Widerruf dieses Vertrags bei uns eingegangen ist. Für diese Rückzahlung verwenden wir dasselbe Zahlungsmittel, das Sie bei der ursprünglichen Transaktion eingesetzt haben, es sei denn, mit Ihnen wurde ausdrücklich etwas anderes vereinbart; in keinem Fall werden Ihnen wegen dieser Rückzahlung Entgelte berechnet.',
+    'Wir können die Rückzahlung verweigern, bis wir die Waren wieder zurückerhalten haben oder bis Sie den Nachweis erbracht haben, dass Sie die Waren zurückgesandt haben, je nachdem, welches der frühere Zeitpunkt ist.',
+    'Sie haben die Waren unverzüglich und in jedem Fall spätestens binnen vierzehn Tagen ab dem Tag, an dem Sie uns über den Widerruf dieses Vertrags unterrichten, an uns zurückzusenden oder zu übergeben. Die Frist ist gewahrt, wenn Sie die Waren vor Ablauf der Frist von vierzehn Tagen absenden.',
+    k ? `Sie tragen die unmittelbaren Kosten der Rücksendung der Waren. Die Kosten werden auf höchstens etwa ${eurK} EUR geschätzt.` : 'Wir tragen die Kosten der Rücksendung der Waren.',
+    'Sie müssen für einen etwaigen Wertverlust der Waren nur aufkommen, wenn dieser Wertverlust auf einen zur Prüfung der Beschaffenheit, Eigenschaften und Funktionsweise der Waren nicht notwendigen Umgang mit ihnen zurückzuführen ist.']]],
+  form: ['Muster-Widerrufsformular', '(Wenn Sie den Vertrag widerrufen wollen, dann füllen Sie bitte dieses Formular aus und senden Sie es zurück.)', [
+    `An ${F.name}, ${F.strasse}, ${F.plzort}, E-Mail: ${F.email}:`,
+    'Hiermit widerrufe(n) ich/wir (*) den von mir/uns (*) abgeschlossenen Vertrag über den Kauf der folgenden Waren (*)/die Erbringung der folgenden Dienstleistung (*)', 'Bestellt am (*)/erhalten am (*)', 'Name des/der Verbraucher(s)', 'Anschrift des/der Verbraucher(s)', 'Unterschrift des/der Verbraucher(s) (nur bei Mitteilung auf Papier)', 'Datum'], '(*) Unzutreffendes streichen.'] };
+  const en = { titel: 'Instructions on withdrawal', teile: [['Right of withdrawal', [
+    'You have the right to withdraw from this contract within 14 days without giving any reason.',
+    'The withdrawal period will expire after 14 days from the day on which you acquire, or a third party other than the carrier and indicated by you acquires, physical possession of the goods.',
+    `To exercise the right of withdrawal, you must inform us (${wer}) of your decision to withdraw from this contract by an unequivocal statement (e.g. a letter sent by post or e-mail). You may use the attached model withdrawal form, but it is not obligatory.`,
+    'To meet the withdrawal deadline, it is sufficient for you to send your communication concerning your exercise of the right of withdrawal before the withdrawal period has expired.']],
+  ['Effects of withdrawal', [
+    'If you withdraw from this contract, we shall reimburse to you all payments received from you, including the costs of delivery (with the exception of the supplementary costs resulting from your choice of a type of delivery other than the least expensive type of standard delivery offered by us), without undue delay and in any event not later than 14 days from the day on which we are informed about your decision to withdraw from this contract. We will carry out such reimbursement using the same means of payment as you used for the initial transaction, unless you have expressly agreed otherwise; in any event, you will not incur any fees as a result of such reimbursement.',
+    'We may withhold reimbursement until we have received the goods back or you have supplied evidence of having sent back the goods, whichever is the earliest.',
+    'You shall send back the goods or hand them over to us, without undue delay and in any event not later than 14 days from the day on which you communicate your withdrawal from this contract to us. The deadline is met if you send back the goods before the period of 14 days has expired.',
+    k ? `You will have to bear the direct cost of returning the goods. The cost is estimated at a maximum of approximately ${eurK} EUR.` : 'We will bear the cost of returning the goods.',
+    'You are only liable for any diminished value of the goods resulting from the handling other than what is necessary to establish the nature, characteristics and functioning of the goods.']]],
+  form: ['Model withdrawal form', '(complete and return this form only if you wish to withdraw from the contract)', [
+    `To ${F.name}, ${F.strasse}, ${F.plzort}, e-mail: ${F.email}:`, 'I/We (*) hereby give notice that I/We (*) withdraw from my/our (*) contract of sale of the following goods (*)/for the provision of the following service (*)', 'Ordered on (*)/received on (*)', 'Name of consumer(s)', 'Address of consumer(s)', 'Signature of consumer(s) (only if this form is notified on paper)', 'Date'], '(*) Delete as appropriate.'] };
+  const fr = { titel: 'Informations concernant l’exercice du droit de rétractation', teile: [['Droit de rétractation', [
+    'Vous avez le droit de vous rétracter du présent contrat sans donner de motif dans un délai de quatorze jours.',
+    'Le délai de rétractation expire quatorze jours après le jour où vous-même, ou un tiers autre que le transporteur et désigné par vous, prend physiquement possession du bien.',
+    `Pour exercer le droit de rétractation, vous devez nous notifier (${wer}) votre décision de rétractation du présent contrat au moyen d’une déclaration dénuée d’ambiguïté (par exemple, lettre envoyée par la poste ou courrier électronique). Vous pouvez utiliser le modèle de formulaire de rétractation mais ce n’est pas obligatoire.`,
+    'Pour que le délai de rétractation soit respecté, il suffit que vous transmettiez votre communication relative à l’exercice du droit de rétractation avant l’expiration du délai de rétractation.']],
+  ['Effets de la rétractation', [
+    'En cas de rétractation de votre part du présent contrat, nous vous rembourserons tous les paiements reçus de vous, y compris les frais de livraison (à l’exception des frais supplémentaires découlant du fait que vous avez choisi, le cas échéant, un mode de livraison autre que le mode moins coûteux de livraison standard proposé par nous) sans retard excessif et, en tout état de cause, au plus tard quatorze jours à compter du jour où nous sommes informés de votre décision de rétractation du présent contrat. Nous procéderons au remboursement en utilisant le même moyen de paiement que celui que vous aurez utilisé pour la transaction initiale, sauf si vous convenez expressément d’un moyen différent ; en tout état de cause, ce remboursement n’occasionnera pas de frais pour vous.',
+    'Nous pouvons différer le remboursement jusqu’à ce que nous ayons reçu le bien ou jusqu’à ce que vous ayez fourni une preuve d’expédition du bien, la date retenue étant celle du premier de ces faits.',
+    'Vous devrez renvoyer ou rendre le bien à nous-mêmes, sans retard excessif et, en tout état de cause, au plus tard quatorze jours après que vous nous aurez communiqué votre décision de rétractation du présent contrat. Ce délai est réputé respecté si vous renvoyez le bien avant l’expiration du délai de quatorze jours.',
+    k ? `Vous devrez prendre en charge les frais directs de renvoi du bien. Ces frais sont estimés à un maximum d’environ ${eurK} EUR.` : 'Nous prendrons en charge les frais de renvoi du bien.',
+    'Votre responsabilité n’est engagée qu’à l’égard de la dépréciation du bien résultant de manipulations autres que celles nécessaires pour établir la nature, les caractéristiques et le bon fonctionnement de ce bien.']]],
+  form: ['Modèle de formulaire de rétractation', '(Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat)', [
+    `À l’attention de ${F.name}, ${F.strasse}, ${F.plzort}, e-mail : ${F.email} :`, 'Je/nous (*) vous notifie/notifions (*) par la présente ma/notre (*) rétractation du contrat portant sur la vente du bien (*)/pour la prestation de services (*) ci-dessous', 'Commandé le (*)/reçu le (*)', 'Nom du (des) consommateur(s)', 'Adresse du (des) consommateur(s)', 'Signature du (des) consommateur(s) (uniquement en cas de notification du présent formulaire sur papier)', 'Date'], '(*) Rayez la mention inutile.'] };
+  return l === 'fr' ? [de, fr] : l === 'en' ? [de, en] : [de];
+}
+function buildBestellungPdf(m, S, icons, agb) {
+  const inv = m.inv, G = m.G, b = inv.bst || {}, k = inv.kunde, fs = 8;
+  const T2 = (de, fr, en) => ({ t: de, x: G.X({ fr, en }) });
+  const fz = [inv.fz.marke, inv.fz.modell].filter(Boolean).join(' ') + (inv.fz.fin ? ' · FIN ' + inv.fz.fin : '');
+  const linie = it => ({ stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 235, y2: 0, lineWidth: 0.6 }], margin: [0, 26, 0, 2] }, pt(it, 7.5)] });
+  const kopf = (it, neu) => ({ stack: [{ text: it.t, bold: true, fontSize: 13, color: BLUE }, ...(it.x ? [{ text: it.x, fontSize: 9.5, italics: true, color: '#555' }] : [])], margin: [0, 0, 0, 8], ...(neu ? { pageBreak: 'before' } : {}) });
+  const uKaeufer = T2('Ort, Datum, Unterschrift Käufer', 'Lieu, date, signature de l’acheteur', 'Place, date, signature of buyer');
+  const c = pdfHead(m, m.title, '', '');
+  const extra = [k.tel && 'Tel. ' + k.tel, k.email, k.ausweis && 'Ausweis-Nr. ' + k.ausweis, m.privat ? 'Privatperson (Verbraucher)' : 'Unternehmer'].filter(Boolean).join(' · ');
+  c.push({ text: extra, fontSize: 8, color: '#444', margin: [0, 0, 0, 6] });
+  c.push(pt(m.intro, 9.5, [0, 0, 0, 5]), pdfPosTabelle(m), pdfTotals(m, m.totals));
+  // zweisprachig passt nicht alles auf eine Seite: Bedingungen ab der Bindung stehen dann zusammen mit den Unterschriften auf Seite 2
+  const teil2 = G.on ? m.texte.findIndex(t => ['bindung', 'schaden'].includes(t.k)) : -1;
+  m.texte.forEach((t, i) => {
+    if (i === teil2) c.push(kopf(T2('Bedingungen der Bestellung', 'Conditions de la commande', 'Terms of the order'), true));
+    c.push(pt(t, teil2 >= 0 && i >= teil2 ? 9.5 : fs, [0, 0, 0, teil2 >= 0 && i >= teil2 ? 6 : 2.5]));
+  });
+  c.push({ columns: [linie(uKaeufer), linie(T2(`Annahme durch ${m.F.name}: Ort, Datum, Unterschrift`, 'Acceptation par le vendeur : lieu, date, signature', 'Acceptance by the seller: place, date, signature'))], columnGap: 30, unbreakable: true });
+  if (m.zusatz) {   // § 476 BGB: Käufer vorher eigens informieren, ausdrücklich und gesondert vereinbaren
+    c.push(kopf(T2('Gesonderte Vereinbarung zur Bestellung', 'Accord séparé relatif à la commande', 'Separate agreement to the order'), true));
+    c.push({ text: `${fz}\n${G.L('Käufer')}: ${[k.name, k.strasse, k.plzort].filter(Boolean).join(', ')}`, fontSize: 9.5, margin: [0, 0, 0, 10] });
+    c.push(pt(T2('Der Käufer wird hiermit vor Abgabe der Bestellung eigens auf Folgendes hingewiesen:', 'Avant de passer commande, l’acheteur est spécialement informé de ce qui suit :', 'Before placing the order, the buyer is specifically informed of the following:'), 9.5, [0, 0, 0, 8]));
+    let n = 1;
+    c.push(pt(T2(`${n}. Bekannte Mängel und Unfallschäden. Das Fahrzeug weicht in folgenden Punkten von dem ab, was bei vergleichbaren Fahrzeugen üblich ist:`, 'Défauts et dommages connus. Le véhicule diffère sur les points suivants de ce qui est habituel pour des véhicules comparables :', 'Known defects and accident damage. The vehicle deviates in the following respects from what is usual for comparable vehicles:'), 9.5));
+    c.push({ text: String(b.maengel || '').trim() || '________________________________________________________________', fontSize: 10, bold: true, margin: [12, 3, 0, 12] });
+    if (m.verkuerzt) c.push(pt(T2(`${++n}. Gewährleistungsverkürzung auf 12 Monate. Gesetzlich verjähren Ansprüche wegen Mängeln in zwei Jahren ab Übergabe. Für dieses gebrauchte Fahrzeug wird die Frist auf ein Jahr ab Übergabe verkürzt. ${S && S.agbAnhaengen ? '(Ausnahmen siehe AGB, Abschnitt VI.)' : 'Ausgenommen sind Vorsatz, grobe Fahrlässigkeit, arglistig verschwiegene Mängel und Personenschäden.'}`,
+      'Garantie réduite à 12 mois. La loi prévoit un délai de deux ans à compter de la remise. Pour ce véhicule d’occasion, il est réduit à un an à compter de la remise. (Exceptions : dol, faute lourde, vices dissimulés, dommages corporels.)', 'Warranty reduced to 12 months. By law, claims for defects become time-barred two years after handover. For this used vehicle the period is reduced to one year from handover. (Exceptions: intent, gross negligence, concealed defects, personal injury.)'), 9.5, [0, 0, 0, 12]));
+    c.push(pt(T2('Der Käufer ist damit ausdrücklich einverstanden.', 'L’acheteur l’accepte expressément.', 'The buyer expressly agrees.'), 9.5));
+    c.push({ ...linie(uKaeufer), unbreakable: true });
+  }
+  if (m.widerruf) widerrufTexte(m).forEach(w => {
+    c.push(kopf({ t: w.titel }, true));
+    w.teile.forEach(([h, l]) => { c.push({ text: h, bold: true, fontSize: 10, margin: [0, 2, 0, 3] }); l.forEach(t => c.push({ text: t, fontSize: 8.5, margin: [0, 0, 0, 4] })); });
+    const [h, sub, z, stern] = w.form;
+    c.push({ stack: [{ text: h, bold: true, fontSize: 11, color: BLUE, margin: [0, 8, 0, 2] }, { text: sub, fontSize: 8.5, margin: [0, 0, 0, 4] },
+      ...z.map((t, i) => ({ text: '– ' + t + (i ? ' ______________________________' : ''), fontSize: 8.5, margin: [0, 0, 0, 6] })), { text: stern, fontSize: 7.5 }], unbreakable: true });
+  });
+  if (S.agbAnhaengen && agb) c.push(...pdfAgb(agbBestellung(agb)));
+  return pdfDoc(c, m, icons, 'Verbindliche Bestellung');
 }
 
 /* ---------- Vermittlung (Agenturverkauf im Namen eines privaten Eigentümers) ---------- */
@@ -568,7 +696,7 @@ function kundeLines(inv) {
 }
 function metaRows(m, title, nrLabel, nr, datum) {
   const G = m.G, inv = m.inv;
-  const meta = [...(m.proforma ? [] : [[G.L(nrLabel), nr]]), [G.L(['RECHNUNG', 'STORNORECHNUNG', 'GUTSCHRIFT', 'VERMITTLUNGSRECHNUNG'].includes(title) ? 'Rechnungsdatum:' : 'Datum:'), dateShort(datum || inv.datum)]];
+  const meta = [...(m.bestellung ? [] : [[G.L(nrLabel), nr]]), [G.L(['RECHNUNG', 'STORNORECHNUNG', 'GUTSCHRIFT', 'VERMITTLUNGSRECHNUNG'].includes(title) ? 'Rechnungsdatum:' : 'Datum:'), dateShort(datum || inv.datum)]];
   if (title === 'RECHNUNG' || title === 'VERMITTLUNGSRECHNUNG') meta.push([G.L(m.provision ? 'Leistungsdatum:' : 'Lieferdatum:'), dateShort(inv.lieferdatum || inv.datum)]);
   return meta;
 }
@@ -682,16 +810,8 @@ function pdfTotals(m, totals) {
     { text: t[1], fontSize: 9, bold: !!t[2], alignment: 'right', color: i === lastB ? 'white' : '#000', fillColor: i === lastB ? HEAD : null }]) }, layout: { defaultBorder: false, paddingTop: () => 2, paddingBottom: () => 2 } }], margin: [0, 6, 0, 6] };
 }
 
-function pdfInvoiceContent(m) {
-  const inv = m.inv, G = m.G;
-  const c = [];
-  const fs = G.on ? 7.2 : 8;
-  c.push(...pdfHead(m, m.title, m.nrLabel, inv.nr));
-  c.push({ text: m.proforma ? G.L('PROFORMA, KEINE RECHNUNG') : G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
-  if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) c.push(pt(s, 9, [0, 0, 0, 5])); }
-  if (m.anrede.t.trim()) c.push(pt(m.anrede, 9.5, [0, 0, 0, 3]));
-  if (m.intro.t.trim()) c.push(pt(m.intro, 9.5, [0, 0, 0, 6]));
-
+function pdfPosTabelle(m) {
+  const G = m.G;
   const showNetto = m.showNetto !== undefined ? m.showNetto : m.T.mode === 'regel';
   const hdr = ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) => ({ text: G.L2(t), bold: true, color: i >= 3 ? '#000' : 'white', fillColor: i >= 3 ? '#d9d9d9' : HEAD, alignment: i === 1 ? 'center' : (i >= 2 ? 'right' : 'left'), fontSize: G.on ? 8 : 9 }));
   const body = [hdr];
@@ -700,7 +820,20 @@ function pdfInvoiceContent(m) {
     const v = eur(showNetto ? p.netto : p.betrag);
     body.push([{ text: String(i + 1), fontSize: 9, alignment: 'center' }, desc, { text: '1', fontSize: 9, alignment: 'right' }, { text: v, fontSize: 9, alignment: 'right' }, { text: v, fontSize: 9, alignment: 'right' }]);
   });
-  c.push({ table: { headerRows: 1, widths: [28, '*', 40, 75, 75], body }, layout: { hLineWidth: (i, n) => (i === 1 || i === n.table.body.length) ? 1 : 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3 } });
+  return { table: { headerRows: 1, widths: [28, '*', 40, 75, 75], body }, layout: { hLineWidth: (i, n) => (i === 1 || i === n.table.body.length) ? 1 : 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3 } };
+}
+
+function pdfInvoiceContent(m) {
+  const inv = m.inv, G = m.G;
+  const c = [];
+  const fs = G.on ? 7.2 : 8;
+  c.push(...pdfHead(m, m.title, m.nrLabel, inv.nr));
+  c.push({ text: G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
+  if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) c.push(pt(s, 9, [0, 0, 0, 5])); }
+  if (m.anrede.t.trim()) c.push(pt(m.anrede, 9.5, [0, 0, 0, 3]));
+  if (m.intro.t.trim()) c.push(pt(m.intro, 9.5, [0, 0, 0, 6]));
+
+  c.push(pdfPosTabelle(m));
   c.push(pdfTotals(m, m.totals));
 
   m.texte.filter(t => t.k !== 'storno').forEach(t => c.push(pt(t, fs)));
@@ -742,9 +875,10 @@ function pdfDoc(content, m, icons, title) {
 
 function buildInvoicePdf(m, S, icons, agb) {
   if (m.pkv) return buildPkvPdf(m.inv);
+  if (m.bestellung) return buildBestellungPdf(m, S, icons, agb);
   const content = pdfInvoiceContent(m);
-  if (S.agbAnhaengen && agb && !m.art && (m.proforma || m.title === 'RECHNUNG')) content.push(...pdfAgb(agb));
-  return pdfDoc(content, m, icons, m.proforma ? 'Proforma, keine Rechnung' : undefined);
+  if (S.agbAnhaengen && agb && !m.art && m.title === 'RECHNUNG') content.push(...pdfAgb(agb));
+  return pdfDoc(content, m, icons);
 }
 
 function pdfSimpleTable(m, posItem, betrag, totalLabel) {
@@ -869,7 +1003,7 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   const fsz = G.on ? 15 : 17;
   const ch = [];
   ch.push(...X.head(m.title, m.nrLabel, inv.nr));
-  ch.push(P(m.proforma ? G.L('PROFORMA, KEINE RECHNUNG') : G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
+  ch.push(P(G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
   if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) ch.push(PX(s, { after: 120 })); }
   if (m.anrede.t.trim()) ch.push(PX(m.anrede, { size: G.on ? 18 : 20, after: G.on ? 60 : 100 }));
   if (m.intro.t.trim()) ch.push(PX(m.intro, { size: G.on ? 18 : 20, after: G.on ? 100 : 160 }));
@@ -892,7 +1026,7 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   if (m.gruss.t.trim()) ch.push(PX(m.gruss, { size: fsz, after: 120 }));
   ch.push(P(m.F.name + '\n' + m.F.unterzeichner, { size: 18, before: 120 }));
   const sections = [{ properties: DOCX_PAGE, footers: { default: X.footer }, children: ch }];
-  if (S.agbAnhaengen && agb && !m.art && (m.proforma || m.title === 'RECHNUNG')) {
+  if (S.agbAnhaengen && agb && !m.art && m.title === 'RECHNUNG') {
     const a = [P('Allgemeine Geschäftsbedingungen für den Verkauf von Kraftfahrzeugen', { bold: true, size: 18, after: 100 })];
     agb.forEach(p => a.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 10, before: p.h ? 40 : 0, line: 128, lineRule: 'exact' }, children: [new TextRun({ text: p.t, size: p.h ? 11 : 10, bold: p.h, font: 'Arial' })] })));
     sections.push({ properties: { ...DOCX_PAGE, column: { space: 280, count: 2 } }, footers: { default: X.footer }, children: a });
@@ -943,7 +1077,7 @@ const STEUERART = { regel: 'steuerpflichtig 19 %', diff: 'Differenzbesteuerung �
 function steuerberaterCSV(list, S, von, bis) {
   const num = c => (c / 100).toFixed(2).replace('.', ',');
   const q = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = list.filter(a => !a.demo && a.belegart !== 'pkv' && a.belegart !== 'proforma' && a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
+  const rows = list.filter(a => !a.demo && a.belegart !== 'pkv' && a.belegart !== 'bestellung' && a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
   const out = [];
   out.push(['Rechnungs-Nr.', 'Datum', 'Belegart', 'Bezug', 'Käufer', 'Firma', 'Land', 'USt-IdNr. Käufer', 'Verkaufsart', 'Steuerart', 'Netto', 'USt', 'Brutto', 'Kaution', 'Kaution Status', 'Zahlart', 'Fremdgeld Kaufpreis (Vermittlung)', 'Marke', 'Modell', 'FIN', 'storniert durch'].join(';'));
   const zm = {};

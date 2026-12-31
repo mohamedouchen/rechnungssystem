@@ -124,7 +124,7 @@ nav button.on .todo{background:#fde047}
 
   <div class="card">
     <h2>Was möchtest du erstellen?</h2>
-    <div class="seg" id="belegart"><button data-b="rechnung">Rechnung</button><button data-b="proforma">Proforma (ohne Nummer)</button><button data-b="vermittlung">Vermittlungsrechnung</button><button data-b="provision">Provision an Eigentümer</button><button data-b="pkv">Privatkaufvertrag</button></div>
+    <div class="seg" id="belegart"><button data-b="rechnung">Rechnung</button><button data-b="bestellung">Bestellung (ohne Nummer)</button><button data-b="vermittlung">Vermittlungsrechnung</button><button data-b="provision">Provision an Eigentümer</button><button data-b="pkv">Privatkaufvertrag</button></div>
     <div class="info" id="belegInfo" style="margin-top:6px"></div>
   </div>
 
@@ -149,6 +149,17 @@ nav button.on .todo{background:#fde047}
       <label class="c6" id="grundBox" style="display:none">Grund der Gutschrift<input id="gs_grund" placeholder="z. B. Preisnachlass wegen Kratzer"></label>
     </div>
     <div class="info" id="editinfo"></div>
+  </div>
+
+  <div class="card" id="bstCard" style="display:none">
+    <h2>Bestellung</h2>
+    <div class="bar" style="margin-bottom:8px"><span class="info">Kunde unterschreibt</span>
+      <div class="seg" id="bstWo"><button data-w="vorort">Vor Ort bei uns</button><button data-w="online">Online (WhatsApp, Mail)</button></div></div>
+    <div class="info" id="bstInfo" style="margin-bottom:8px"></div>
+    <div class="row">
+      <label class="c12">Bekannte Mängel und Unfallschäden<textarea id="bst_maengel" placeholder="z. B. Kratzer Stoßstange hinten, reparierter Heckschaden 2023. Gibt es keine: keine bekannt"></textarea></label>
+      <label class="c6" id="bstRueckBox">Rücktransport bei Widerruf, höchstens ca. (€)<input id="bst_rueck" inputmode="decimal" placeholder="leer = du zahlst den Rücktransport"></label>
+    </div>
   </div>
 
   <div class="card" id="vkCard" style="display:none">
@@ -239,7 +250,7 @@ nav button.on .todo{background:#fde047}
     <h2>Zahlung &amp; Hinweise</h2>
     <div class="row">
       <label class="c6">Zahlung<select id="zahlart"><option value="ueberweisung">Überweisung, sofort fällig</option><option value="bar">Bar erhalten</option><option value="karte">Mit Karte bezahlt (EC / Kreditkarte)</option><option value="bezahlt">Bereits vollständig bezahlt</option><option value="verrechnet">Mit dem Kaufpreis verrechnet</option></select></label>
-      <label class="c6">Anzahlung erhalten (€)<input id="anzahlung" inputmode="decimal"></label>
+      <label class="c6"><span id="anzLab">Anzahlung erhalten (€)</span><input id="anzahlung" inputmode="decimal"></label>
     </div>
     <label class="chk" id="unfallChk"><input type="checkbox" id="hinweisUnfall"> Hinweis „Unfallschäden und Nachlackierungen möglich, wie besichtigt“</label>
     <div class="row" style="margin-top:8px">
@@ -279,8 +290,8 @@ nav button.on .todo{background:#fde047}
 <section id="v-archiv" class="view">
   <div class="kpi" id="kpi"></div>
   <div class="card" id="pfCard" style="display:none">
-    <h2>Offene Proformas</h2>
-    <p class="info" style="margin-top:-4px">Noch keine Rechnung, noch keine Nummer. Springt der Kunde ab, einfach löschen. Die Rechnung schreibst du spätestens bei der Übergabe, auch wenn noch Geld fehlt.</p>
+    <h2>Offene Bestellungen</h2>
+    <p class="info" style="margin-top:-4px">Noch keine Rechnung, noch keine Nummer. Unterschreibt der Kunde online, musst du die Bestellung innerhalb von 10 Tagen bestätigen, erst dann gilt der Kaufvertrag. Die Rechnung schreibst du spätestens bei der Übergabe, auch wenn noch Geld fehlt.</p>
     <table class="list"><thead><tr><th>Datum</th><th>Käufer</th><th>Fahrzeug</th><th>Art</th><th style="text-align:right">Betrag</th><th></th></tr></thead><tbody id="pfListe"></tbody></table>
   </div>
   <div id="luecken"></div>
@@ -360,11 +371,14 @@ nav button.on .todo{background:#fde047}
 </main>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"><div class="mbox"><div id="mtext"></div><div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="mno">Abbrechen</button><button class="btn pri" id="myes">OK</button></div></div></div>
-<div class="modal" id="pfModal"><div class="mbox" style="white-space:normal"><h3 style="margin:0 0 4px">Rechnung aus Proforma erstellen</h3><div class="info" id="pfmSub"></div>
+<div class="modal" id="pfModal"><div class="mbox" style="white-space:normal"><h3 style="margin:0 0 4px">Rechnung aus Bestellung erstellen</h3><div class="info" id="pfmSub"></div>
 <div class="row" style="margin-top:12px"><label class="c6">Zahlung<select id="pfmZahl"><option value="bezahlt">Geld ist auf dem Konto</option><option value="bar">Bar bezahlt</option><option value="karte">Mit Karte bezahlt</option><option value="ueberweisung">Noch nicht (ganz) bezahlt</option></select></label>
 <label class="c6">Übergabe am<input id="pfmDatum" type="date"></label></div>
-<div id="pfmHint"></div>
+<label class="chk" id="pfmAnzBox"><input type="checkbox" id="pfmAnz"> <span id="pfmAnzT"></span></label><div id="pfmHint"></div>
 <div class="bar" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="pfmNo">Abbrechen</button><button class="btn pri" id="pfmYes">Rechnung erstellen</button></div></div></div>
+<div class="modal" id="beModal"><div class="mbox" style="white-space:normal"><h3 style="margin:0 0 4px">Bestellung bestätigen</h3>
+<div class="info" id="beInfo"></div><textarea id="beText" rows="9" style="margin-top:10px"></textarea>
+<div class="bar" style="margin-top:12px"><button class="btn pri" id="beMail">📧 Per Mail bestätigen</button><button class="btn" id="beKopie">📋 Text für WhatsApp kopieren</button><button class="btn" id="beOk">Ist bestätigt</button><button class="btn" id="beNo" style="margin-left:auto">Schließen</button></div></div></div>
 <div class="modal" id="todoModal"><div class="mbox" style="white-space:normal"><h3 style="margin:0 0 4px" id="tdTitle"></h3><div class="info" id="tdSub"></div><div id="tdList" style="margin-top:10px"></div><div class="bar" style="justify-content:space-between;margin-top:14px"><button class="btn" id="tdPrint">🖨 Rechnung drucken</button><button class="btn pri" id="tdClose">Fertig</button></div></div></div>
 <div class="modal" id="impModal"><div class="mbox" style="max-width:1100px;white-space:normal"><h3 style="margin:0 0 6px">Alte Rechnungen importieren</h3><div id="impInfo" class="info"></div>
 <div style="max-height:60vh;overflow:auto;margin-top:8px"><table class="list" id="impTab"></table></div>
@@ -30902,8 +30916,8 @@ function monthsBetween(ezStr, refIso) {
 }
 
 function fileBase(inv) {
-  if (inv.belegart === 'proforma') {   // keine Nummer: Datum, Auto, Kunde und FIN-Ende halten die Dateinamen auseinander
-    const p = ['Proforma', inv.datum, inv.fz.marke, inv.fz.modell, inv.kunde.firma || inv.kunde.name, String(inv.fz.fin || '').slice(-6)];
+  if (inv.belegart === 'bestellung') {   // keine Nummer: Datum, Auto, Kunde und FIN-Ende halten die Dateinamen auseinander
+    const p = ['Bestellung', inv.datum, inv.fz.marke, inv.fz.modell, inv.kunde.firma || inv.kunde.name, String(inv.fz.fin || '').slice(-6)];
     return p.filter(Boolean).join(' ').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
   }
   const parts = [inv.nr, inv.fz.marke, inv.fz.modell, inv.belegart === 'pkv' ? 'Privatkaufvertrag' : (inv.kunde.land || 'Deutschland'), inv.belegart === 'vermittlung' ? 'Vermittlung' : inv.belegart === 'provision' ? 'Provision' : ''];
@@ -30923,7 +30937,7 @@ const LAND_X = {
   'Libanon': ['Liban', 'Lebanon'], 'Jordanien': ['Jordanie', 'Jordan'], 'Senegal': ['Sénégal', 'Senegal'], 'Deutschland': ['Allemagne', 'Germany']
 };
 const LBL = {
-  'RECHNUNG': ['FACTURE', 'INVOICE'], 'PROFORMA-RECHNUNG': ['FACTURE PRO FORMA', 'PROFORMA INVOICE'], 'PROFORMA, KEINE RECHNUNG': ['PRO FORMA, NE VAUT PAS FACTURE', 'PROFORMA, NOT AN INVOICE'],
+  'RECHNUNG': ['FACTURE', 'INVOICE'], 'VERBINDLICHE BESTELLUNG': ['BON DE COMMANDE FERME', 'BINDING ORDER'], 'Anzahlung': ['Acompte', 'Down payment'], 'Rest bei Übergabe': ['Solde à la remise', 'Balance on handover'],
   'Gesamtpreis': ['Prix total', 'Total price'], 'STORNORECHNUNG': ['ANNULATION', 'CANCELLATION'], 'GUTSCHRIFT': ['AVOIR', 'CREDIT NOTE'], 'KAUTION': ['CAUTION', 'DEPOSIT'], 'ERSTATTUNG': ['REMBOURSEMENT', 'REFUND'],
   'Rechnung Nr.:': ['Facture n° :', 'Invoice no.:'], 'Storno Nr.:': ['Annulation n° :', 'Cancellation no.:'], 'Gutschrift Nr.:': ['Avoir n° :', 'Credit note no.:'], 'Kaution Nr.:': ['Caution n° :', 'Deposit no.:'],
   'Rechnungsdatum:': ['Date :', 'Date:'], 'Datum:': ['Date :', 'Date:'], 'Lieferdatum:': ['Livraison :', 'Delivery:'],
@@ -30959,7 +30973,7 @@ function calc(inv, S) {
   if (inv.belegart === 'vermittlung') return calcVermittlung(inv, S);
   if (inv.belegart === 'pkv') return calcPkv(inv, S);
   if (inv.belegart === 'provision') return calcProvision(inv, S);
-  if (inv.belegart === 'proforma') return calcProforma(inv, S);
+  if (inv.belegart === 'bestellung') return calcBestellung(inv, S);
   const T = TYPES[inv.typ];
   const F = S.firma;
   const land = inv.kunde.land || 'Deutschland';
@@ -31113,53 +31127,181 @@ function calc(inv, S) {
   };
 }
 
-/* ---------- Proforma (keine Rechnung: ohne Nummer, ohne ausgewiesene USt, § 14c UStG) ---------- */
-function calcProforma(inv, S) {
-  const m = calc({ ...inv, belegart: 'rechnung', nr: '', storno: undefined }, S);
-  const { G, T, F, land } = m, X = G.X, lx = G.land(land), ov = inv.texte || {};
-  m.inv = inv; m.proforma = true; m.title = 'PROFORMA-RECHNUNG'; m.nrLabel = '';
+/* ---------- Verbindliche Bestellung (keine Rechnung: ohne Nummer, ohne ausgewiesene USt, § 14c UStG) ---------- */
+const BINDUNG_TAGE = 10;
+const SCHADEN_PROZENT = 10;   // höchste Pauschale, die der BGH bei Gebrauchtwagen gebilligt hat (14.04.2010, VIII ZR 123/09); mehr nur mit Nachweis
+function calcBestellung(inv, S) {
+  const m = calc({ ...inv, belegart: 'rechnung', nr: '', storno: undefined, bemerkung: '', zahlart: 'ueberweisung' }, S);
+  const { G, T, F, land } = m, X = G.X, lx = G.land(land), ov = inv.texte || {}, b = inv.bst || {};
+  const privat = inv.kundentyp !== 'gewerbe', online = b.abschluss === 'online';
+  Object.assign(m, { inv, bestellung: true, title: 'VERBINDLICHE BESTELLUNG', nrLabel: '', privat, widerruf: privat && online, zusatz: privat, verkuerzt: m.gesondert });
   // Preise als Endpreis zeigen, keine Netto- und keine USt-Zeile
   if (T.mode === 'regel' && inv.preisModus === 'netto') {
     m.pos.forEach(p => { p.betrag = Math.round(p.betrag * 1.19); });
     m.pos[m.pos.length - 1].betrag += m.brutto - m.pos.reduce((a, p) => a + p.betrag, 0);   // Rundungscent
   }
   m.showNetto = false;
-  const anz = cents(inv.anzahlung), kaution = m.kautionAn ? m.kautionBetrag : 0, offen = m.brutto - anz + kaution;
+  const anz = cents(inv.anzahlung), kaution = m.kautionAn ? m.kautionBetrag : 0, rest = m.brutto - anz + kaution;
+  m.schaden = Math.round(m.pos[0].betrag * SCHADEN_PROZENT / 100);
   m.totals = [[G.L('Gesamtpreis'), eur(m.brutto), true]];
-  if (anz) m.totals.push([G.L('abzgl. Anzahlung'), '− ' + eur(anz)], [G.L('Restbetrag'), eur(m.brutto - anz), true]);
-  if (kaution) m.totals.push([G.L('zzgl. Kaution (separater Beleg)'), eur(kaution)], [G.L('Zu zahlen gesamt'), eur(offen), true]);
+  if (kaution) m.totals.push([G.L('zzgl. Kaution (separater Beleg)'), eur(kaution)], [G.L('Zu zahlen gesamt'), eur(m.brutto + kaution), true]);
+  if (anz) m.totals.push([G.L('Anzahlung'), eur(anz)], [G.L('Rest bei Übergabe'), eur(rest), true]);
   m.kautionAn = false; m.frist = null;   // die Kautionsrechnung entsteht erst mit der Rechnung
 
-  const mk = (k, label, t, xo, fixed) => {
+  const alt = {}; m.items.forEach(i => { alt[i.k] = i; });
+  const items = [];
+  const add = (k, label, t, xo, fixed) => {
     const has = !fixed && typeof ov[k] === 'string', changed = has && ov[k] !== t;
-    return { k, label, std: t, t: has ? ov[k] : t, x: changed ? null : X(xo || {}), changed, fixed: !!fixed };
+    items.push({ k, label, std: t, t: has ? ov[k] : t, x: changed ? null : X(xo || {}), changed, fixed: !!fixed });
   };
-  const neu = {
-    intro: mk('intro', 'Einleitung', 'wie besprochen erhalten Sie unsere Proforma-Rechnung für folgendes Fahrzeug:', { fr: 'comme convenu, voici notre facture pro forma pour le véhicule suivant :', en: 'as discussed, please find our proforma invoice for the following vehicle:' })
-  };
-  if (T.mode === 'regel') neu.steuer = mk('steuer', 'Steuerhinweis', 'Der Preis enthält die deutsche Umsatzsteuer. Sie wird erst auf der Rechnung ausgewiesen.', { fr: 'Le prix comprend la TVA allemande. Elle ne sera indiquée que sur la facture.', en: 'The price includes German VAT. It will only be shown on the invoice.' });
-  if (T.mode === 'diff') neu.steuer = mk('steuer', 'Steuerhinweis', 'Verkauf mit Differenzbesteuerung gemäß § 25a UStG (Gebrauchtgegenstände / Sonderregelung). Die Umsatzsteuer wird auch auf der Rechnung nicht gesondert ausgewiesen.', { fr: 'Vente sous le régime de la marge (§ 25a UStG, biens d’occasion). La TVA ne sera pas non plus indiquée séparément sur la facture.', en: 'Sale under the margin scheme (Sec. 25a German VAT Act, second-hand goods). VAT will not be shown separately on the invoice either.' });
-  if (kaution) neu.kaution = mk('kaution', 'Hinweis Kaution', `Zusätzlich wird eine Kaution in Höhe von ${eur(kaution)} fällig. Sie erhalten dafür mit der Rechnung einen eigenen Beleg. Die Kaution wird nach Vorlage der Nachweise zurückerstattet.`,
-    { fr: `En outre, une caution de ${eur(kaution)} est due. Un document séparé vous sera remis avec la facture. Elle sera remboursée sur présentation des justificatifs.`, en: `In addition, a security deposit of ${eur(kaution)} is payable. You will receive a separate document with the invoice. It will be refunded upon presentation of the required proof.` });
+  const nimm = k => { if (alt[k]) items.push(alt[k]); };
+  add('intro', 'Einleitung', `Der Käufer bestellt beim ${F.name} verbindlich folgendes gebrauchtes Fahrzeug:`, { fr: `L’acheteur commande de manière ferme auprès de ${F.name} le véhicule d’occasion suivant :`, en: `The buyer places a binding order with ${F.name} for the following used vehicle:` });
+  add('maengel', 'Bekannte Mängel', `Bekannte Mängel und Unfallschäden: ${String(b.maengel || '').trim() || '________________________________________'}`, { fr: 'Défauts et dommages d’accident connus : voir ci-dessus', en: 'Known defects and accident damage: see above' }, true);
+  // online hat der Käufer das Auto oft nicht gesehen, „wie besichtigt“ wäre dann falsch
+  if (alt.zustand && b.abschluss === 'online') add('zustand', 'Zustand / Unfall', 'Das Fahrzeug ist ein Gebrauchtfahrzeug und wird in gebrauchtem Zustand verkauft. Unfallschäden (auch reparierte), Vorschäden und Nachlackierungen können vorhanden sein und sind im Kaufpreis berücksichtigt.',
+    { fr: 'Le véhicule est un véhicule d’occasion vendu en l’état d’usage. Des dommages d’accident (même réparés), des dommages antérieurs et des retouches de peinture peuvent être présents et sont pris en compte dans le prix.', en: 'This is a used vehicle sold in used condition. Accident damage (including repaired damage), previous damage and repainting may be present and are reflected in the price.' });
+  else nimm('zustand');
+  if (inv.bemerkung) add('bemerkung', 'Eigene Bemerkung', inv.bemerkung, null, true);
+  if (T.mode === 'regel') add('steuer', 'Steuerhinweis', 'Der Preis enthält die deutsche Umsatzsteuer. Sie wird erst auf der Rechnung ausgewiesen.', { fr: 'Le prix comprend la TVA allemande. Elle ne sera indiquée que sur la facture.', en: 'The price includes German VAT. It will only be shown on the invoice.' });
+  else if (T.mode === 'diff') add('steuer', 'Steuerhinweis', 'Verkauf mit Differenzbesteuerung gemäß § 25a UStG (Gebrauchtgegenstände / Sonderregelung). Die Umsatzsteuer wird auch auf der Rechnung nicht gesondert ausgewiesen.', { fr: 'Vente sous le régime de la marge (§ 25a UStG, biens d’occasion). La TVA ne sera pas non plus indiquée séparément sur la facture.', en: 'Sale under the margin scheme (Sec. 25a German VAT Act, second-hand goods). VAT will not be shown separately on the invoice either.' });
+  else nimm('steuer');
+  nimm('pflicht');
+  if (m.verkuerzt) add('gewaehrKurz', 'Gewährleistung', 'Gewährleistungsverkürzung auf 12 Monate, siehe gesonderte Vereinbarung.', { fr: 'Garantie réduite à 12 mois, voir l’accord séparé.', en: 'Warranty reduced to 12 months, see separate agreement.' });
+  else nimm('gewaehr');
+  if (kaution) add('kaution', 'Hinweis Kaution', `Zusätzlich wird eine Kaution in Höhe von ${eur(kaution)} fällig. Der Käufer erhält dafür mit der Rechnung einen eigenen Beleg. Die Kaution wird nach Vorlage der Nachweise zurückerstattet.`,
+    { fr: `En outre, une caution de ${eur(kaution)} est due. Un document séparé sera remis avec la facture. Elle sera remboursée sur présentation des justificatifs.`, en: `In addition, a security deposit of ${eur(kaution)} is payable. A separate document will be issued with the invoice. It will be refunded upon presentation of the required proof.` });
   const zweck = [inv.kunde.firma || inv.kunde.name, [inv.fz.marke, inv.fz.modell].filter(Boolean).join(' '), inv.fz.fin && 'FIN ' + inv.fz.fin].filter(Boolean).join(', ') || '—';
-  const konto = `${F.name}, ${F.bank}, IBAN ${F.iban}, BIC ${F.bic}`;
-  const za = ['bar', 'karte'].includes(inv.zahlart) ? inv.zahlart : 'ueberweisung';
-  neu.zahlung = mk('zahlung', 'Zahlungsbedingung', {
-    ueberweisung: `Bitte überweisen Sie ${eur(offen)} auf folgendes Konto: ${konto}. Verwendungszweck: ${zweck}`,
-    bar: 'Zahlung in bar bei Übergabe des Fahrzeugs.', karte: 'Zahlung per Karte bei Übergabe des Fahrzeugs.' }[za], {
-    ueberweisung: { fr: `Veuillez virer ${eur(offen)} sur le compte suivant : ${konto}. Motif : ${zweck}`, en: `Please transfer ${eur(offen)} to the following account: ${konto}. Reference: ${zweck}` },
-    bar: { fr: 'Paiement en espèces à la remise du véhicule.', en: 'Payment in cash on handover of the vehicle.' },
-    karte: { fr: 'Paiement par carte à la remise du véhicule.', en: 'Payment by card on handover of the vehicle.' } }[za]);
-  const items = m.items.filter(i => i.k !== 'steuer' || !neu.steuer).map(i => neu[i.k] || i);
-  if (neu.steuer) items.splice(items.findIndex(i => i.k === 'intro') + 1, 0, neu.steuer);
-  items.splice(items.findIndex(i => i.k === 'intro') + 1, 0, mk('proforma', 'Hinweis Proforma', 'Diese Proforma ist keine Rechnung im Sinne des Umsatzsteuergesetzes und berechtigt nicht zum Vorsteuerabzug. Die Rechnung mit Rechnungsnummer erhalten Sie bei Übergabe des Fahrzeugs.',
-    { fr: 'Cette facture pro forma n’est pas une facture au sens de la loi sur la TVA et n’ouvre pas droit à déduction. La facture numérotée vous sera remise avec le véhicule.', en: 'This proforma is not an invoice within the meaning of the VAT Act and does not entitle you to deduct input tax. You will receive the numbered invoice on handover of the vehicle.' }, true));
+  const konto = `${F.name}, ${F.bank}, IBAN ${F.iban}, BIC ${F.bic}`, za = ['bar', 'karte'].includes(inv.zahlart) ? inv.zahlart : 'ueberweisung';
+  const anzT = anz ? [`Die Anzahlung von ${eur(anz)} ist nach Bestätigung der Bestellung fällig. `, `L’acompte de ${eur(anz)} est dû après confirmation de la commande. `, `The down payment of ${eur(anz)} is due once the order has been confirmed. `] : ['', '', ''];
+  const kt = [`Konto: ${konto}. Verwendungszweck: ${zweck}`, `Compte : ${konto}. Motif : ${zweck}`, `Account: ${konto}. Reference: ${zweck}`];
+  const Z = { ueberweisung: [`Zahlung per Überweisung nach Bestätigung der Bestellung, spätestens vor der Übergabe. ${kt[0]}`, `Paiement par virement après confirmation de la commande, au plus tard avant la remise. ${kt[1]}`, `Payment by bank transfer after confirmation of the order, at the latest before handover. ${kt[2]}`],
+    bar: ['Zahlung in bar bei Übergabe des Fahrzeugs.' + (anz ? ' ' + kt[0] : ''), 'Paiement en espèces à la remise du véhicule.' + (anz ? ' ' + kt[1] : ''), 'Payment in cash on handover of the vehicle.' + (anz ? ' ' + kt[2] : '')],
+    karte: ['Zahlung per Karte bei Übergabe des Fahrzeugs.' + (anz ? ' ' + kt[0] : ''), 'Paiement par carte à la remise du véhicule.' + (anz ? ' ' + kt[1] : ''), 'Payment by card on handover of the vehicle.' + (anz ? ' ' + kt[2] : '')] }[za];
+  add('zahlung', 'Zahlung', anzT[0] + Z[0], { fr: anzT[1] + Z[1], en: anzT[2] + Z[2] });
+  add('bindung', 'Bindung', `Der Käufer ist an diese Bestellung ${BINDUNG_TAGE} Tage gebunden. Der Kaufvertrag kommt zustande, wenn der Verkäufer die Bestellung innerhalb dieser Frist unterschreibt, in Textform (z. B. per E-Mail oder WhatsApp) bestätigt oder das Fahrzeug übergibt.`,
+    { fr: `L’acheteur est lié par cette commande pendant ${BINDUNG_TAGE} jours. Le contrat de vente est conclu lorsque le vendeur, dans ce délai, signe la commande, la confirme par écrit (p. ex. par e-mail ou WhatsApp) ou remet le véhicule.`, en: `The buyer is bound by this order for ${BINDUNG_TAGE} days. The purchase contract is concluded when, within this period, the seller signs the order, confirms it in text form (e.g. by e-mail or WhatsApp) or hands over the vehicle.` });
+  const wr = m.widerruf ? [' Das gesetzliche Widerrufsrecht bleibt davon unberührt.', ' Le droit légal de rétractation n’en est pas affecté.', ' The statutory right of withdrawal remains unaffected.'] : ['', '', ''];
+  add('schaden', 'Schadensersatz', `Nimmt der Käufer das Fahrzeug nach Vertragsschluss trotz angemessener Nachfrist nicht ab und verlangt der Verkäufer Schadensersatz, beträgt dieser ${SCHADEN_PROZENT} % des Kaufpreises, hier ${eur(m.schaden)}. Der Betrag ist höher anzusetzen, wenn der Verkäufer einen höheren Schaden nachweist. Er ist niedriger anzusetzen oder entfällt, wenn der Käufer nachweist, dass ein geringerer oder überhaupt kein Schaden entstanden ist.${anz ? ' Eine geleistete Anzahlung wird auf den Schadensersatz angerechnet, ein Rest wird zurückgezahlt.' : ''}${wr[0]}`,
+    { fr: `Si, après la conclusion du contrat, l’acheteur ne prend pas livraison du véhicule malgré un délai supplémentaire raisonnable et que le vendeur demande des dommages-intérêts, ceux-ci s’élèvent à ${SCHADEN_PROZENT} % du prix de vente, soit ${eur(m.schaden)}. Le montant est plus élevé si le vendeur prouve un préjudice supérieur. Il est réduit ou supprimé si l’acheteur prouve un préjudice inférieur ou l’absence de préjudice.${anz ? ' L’acompte versé est imputé sur les dommages-intérêts et le solde est remboursé.' : ''}${wr[1]}`,
+      en: `If, after conclusion of the contract, the buyer fails to take delivery despite a reasonable additional period and the seller claims damages, these amount to ${SCHADEN_PROZENT} % of the purchase price, here ${eur(m.schaden)}. The amount is higher if the seller proves greater damage. It is lower or does not apply if the buyer proves that less damage or no damage at all was incurred.${anz ? ' A down payment already made is set off against the damages and any remainder is refunded.' : ''}${wr[2]}` });
+  // neben der Pauschale nur, was das Gesetz ohnehin gibt (§§ 280, 286, 288, 304 BGB); nichts doppelt, sonst kippt die Pauschale
+  add('verzug', 'Verzug', 'Zahlt der Käufer nicht rechtzeitig oder nimmt er das Fahrzeug nicht rechtzeitig ab, schuldet er nach den gesetzlichen Voraussetzungen zusätzlich Verzugszinsen und den Ersatz der erforderlichen Kosten für Unterstellung und Rechtsverfolgung, soweit sie nicht schon durch den Schadensersatz abgegolten sind.',
+    { fr: 'En cas de retard de paiement ou de prise de livraison, l’acheteur doit en outre, dans les conditions légales, les intérêts de retard et les frais nécessaires de garde et de recouvrement, dans la mesure où ils ne sont pas déjà couverts par les dommages-intérêts.', en: 'If the buyer pays or takes delivery late, the buyer also owes, subject to the statutory requirements, default interest and the necessary costs of storage and legal enforcement, insofar as these are not already covered by the damages.' });
+  // Rechtswahl: UN-Kaufrecht gilt sonst bei ausländischen Firmen; bei Verbrauchern bleibt der Schutz des Heimatlands (Art. 6 Rom I, EuGH C-191/15), ein Gerichtsstand geht dort nicht
+  const inland = T.region === 'inland';
+  if (privat && !inland) add('recht', 'Recht', 'Es gilt deutsches Recht unter Ausschluss des UN-Kaufrechts. Zwingende Vorschriften zum Schutz der Verbraucher in dem Staat, in dem der Käufer seinen gewöhnlichen Aufenthalt hat, bleiben unberührt.',
+    { fr: 'Le droit allemand s’applique, à l’exclusion de la CVIM. Les dispositions impératives de protection des consommateurs de l’État de résidence habituelle de l’acheteur restent applicables.', en: 'German law applies, excluding the UN Convention on Contracts for the International Sale of Goods (CISG). Mandatory consumer protection provisions of the country of the buyer’s habitual residence remain unaffected.' });
+  if (!privat) add('recht', 'Recht und Gerichtsstand', `Es gilt deutsches Recht unter Ausschluss des UN-Kaufrechts. Erfüllungsort für Zahlung und Übergabe ist der Sitz des Verkäufers. ${inland ? 'Ist der Käufer Kaufmann, ist Gerichtsstand' : 'Ausschließlicher Gerichtsstand ist'} der Sitz des Verkäufers.`,
+    { fr: `Le droit allemand s’applique, à l’exclusion de la CVIM. Le lieu d’exécution du paiement et de la remise est le siège du vendeur. Le tribunal ${inland ? 'compétent, si l’acheteur est commerçant,' : 'exclusivement compétent'} est celui du siège du vendeur.`, en: `German law applies, excluding the CISG. The place of performance for payment and handover is the seller’s registered office. ${inland ? 'If the buyer is a merchant, the place of jurisdiction is' : 'The exclusive place of jurisdiction is'} the seller’s registered office.` });
+  add('hinweis', 'Hinweis', `Diese Bestellung ist keine Rechnung. Die Rechnung erhält der Käufer bei Übergabe des Fahrzeugs.${m.widerruf ? ' Die Widerrufsbelehrung und das Widerrufsformular sind beigefügt.' : ''}${S && S.agbAnhaengen ? ' Es gelten ergänzend die beigefügten AGB.' : ''}`,
+    { fr: `Cette commande n’est pas une facture. La facture est remise avec le véhicule.${m.widerruf ? ' Les informations et le formulaire de rétractation sont joints.' : ''}${S && S.agbAnhaengen ? ' Les CGV jointes s’appliquent à titre complémentaire.' : ''}`,
+      en: `This order is not an invoice. The buyer receives the invoice on handover of the vehicle.${m.widerruf ? ' The withdrawal instructions and form are attached.' : ''}${S && S.agbAnhaengen ? ' The attached terms and conditions apply in addition.' : ''}` }, true);
   m.items = items;
-  const get = k => items.find(i => i.k === k) || { t: '', x: null };
-  Object.assign(m, { anrede: get('anrede'), intro: get('intro'), zahlung: get('zahlung'), gruss: get('gruss') });
-  m.texte = items.filter(i => !['anrede', 'intro', 'zahlung', 'gruss'].includes(i.k)).filter(i => i.t && i.t.trim());
-  if (anz && (T.mode === 'regel' || T.mode === 'diff')) m.warn.push('Anzahlung schon erhalten: Die MwSt darauf ist im Monat der Zahlung fällig. Kurz mit dem Steuerberater klären.');
+  m.intro = items[0]; m.texte = items.slice(1).filter(i => i.t && i.t.trim());
+  const leer = { t: '', x: null }; m.anrede = leer; m.gruss = leer; m.zahlung = leer;
+
+  m.warn = m.warn.filter(w => !/^USt-IdNr\. des Käufers vor Übergabe/.test(w));
+  if (!inv.kunde.strasse || !inv.kunde.plzort) m.warn.push('Anschrift des Käufers fehlt.');
+  if (!String(b.maengel || '').trim()) m.warn.push('Angabe zu bekannten Mängeln fehlt. Gibt es keine, trag „keine bekannt“ ein.');
+  if (T.region !== 'inland' && !anz) m.warn.push('Käufer aus dem Ausland: Nimm eine Anzahlung von mindestens 10 %. Schadensersatz im Ausland einzutreiben ist schwer, mit der Anzahlung kannst du ihn verrechnen.');
+  if (m.widerruf) {
+    m.warn.push('Privatkunde online: Er kann bis 14 Tage nach Erhalt des Autos widerrufen. Dann gibt es keinen Schadensersatz.');
+    if (!cents(b.rueck)) m.warn.push('Rücktransport leer: Bei einem Widerruf zahlst du den Rücktransport. Mit einem geschätzten Betrag zahlt ihn der Kunde.');
+  }
   return m;
+}
+
+// AGB als Anlage der Bestellung: gleiche AGB, aber mit Wortlaut passend zur Bestellung. Die 10 % stehen in agb.json und in SCHADEN_PROZENT, beide zusammen ändern.
+function agbBestellung(agb) {
+  const R = [['schriftlich bestätigt hat', 'in Textform bestätigt hat'], 
+    ['wenn dies auf der Rechnung gesondert vereinbart ist', 'wenn dies gesondert vereinbart ist'], ['(in diesem Abschnitt und auf der Rechnung)', '(in diesem Abschnitt, in der Bestellung und auf der Rechnung)']];
+  return agb.map(p => ({ ...p, t: R.reduce((t, [a, b]) => t.replace(a, b), p.t) }));
+}
+// Amtliches Muster (Anlage 1 und 2 EGBGB, Fassung ab 19.06.2026), Kauf einer Ware, ohne Online-Widerrufsfunktion. Wortlaut nicht ändern.
+function widerrufTexte(m) {
+  const F = m.F, l = m.G.lang, k = cents((m.inv.bst || {}).rueck), eurK = k ? eur(k).replace(' €', '') : '';
+  const wer = `${F.name}, ${F.strasse}, ${F.plzort}, Tel. ${F.tel}, E-Mail: ${F.email}`;
+  const de = { titel: 'Widerrufsbelehrung', teile: [['Widerrufsrecht', [
+    'Sie haben das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen.',
+    'Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag, an dem Sie oder ein von Ihnen benannter Dritter, der nicht der Beförderer ist, die Waren in Besitz genommen haben bzw. hat.',
+    `Um Ihr Widerrufsrecht auszuüben, müssen Sie uns (${wer}) mittels einer eindeutigen Erklärung (z. B. ein mit der Post versandter Brief oder eine E-Mail) über Ihren Entschluss, diesen Vertrag zu widerrufen, informieren. Sie können dafür das beigefügte Muster-Widerrufsformular verwenden, das jedoch nicht vorgeschrieben ist.`,
+    'Zur Wahrung der Widerrufsfrist reicht es aus, dass Sie die Mitteilung über die Ausübung des Widerrufsrechts vor Ablauf der Widerrufsfrist absenden.']],
+  ['Folgen des Widerrufs', [
+    'Wenn Sie diesen Vertrag widerrufen, haben wir Ihnen alle Zahlungen, die wir von Ihnen erhalten haben, einschließlich der Lieferkosten (mit Ausnahme der zusätzlichen Kosten, die sich daraus ergeben, dass Sie eine andere Art der Lieferung als die von uns angebotene, günstigste Standardlieferung gewählt haben), unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurückzuzahlen, an dem die Mitteilung über Ihren Widerruf dieses Vertrags bei uns eingegangen ist. Für diese Rückzahlung verwenden wir dasselbe Zahlungsmittel, das Sie bei der ursprünglichen Transaktion eingesetzt haben, es sei denn, mit Ihnen wurde ausdrücklich etwas anderes vereinbart; in keinem Fall werden Ihnen wegen dieser Rückzahlung Entgelte berechnet.',
+    'Wir können die Rückzahlung verweigern, bis wir die Waren wieder zurückerhalten haben oder bis Sie den Nachweis erbracht haben, dass Sie die Waren zurückgesandt haben, je nachdem, welches der frühere Zeitpunkt ist.',
+    'Sie haben die Waren unverzüglich und in jedem Fall spätestens binnen vierzehn Tagen ab dem Tag, an dem Sie uns über den Widerruf dieses Vertrags unterrichten, an uns zurückzusenden oder zu übergeben. Die Frist ist gewahrt, wenn Sie die Waren vor Ablauf der Frist von vierzehn Tagen absenden.',
+    k ? `Sie tragen die unmittelbaren Kosten der Rücksendung der Waren. Die Kosten werden auf höchstens etwa ${eurK} EUR geschätzt.` : 'Wir tragen die Kosten der Rücksendung der Waren.',
+    'Sie müssen für einen etwaigen Wertverlust der Waren nur aufkommen, wenn dieser Wertverlust auf einen zur Prüfung der Beschaffenheit, Eigenschaften und Funktionsweise der Waren nicht notwendigen Umgang mit ihnen zurückzuführen ist.']]],
+  form: ['Muster-Widerrufsformular', '(Wenn Sie den Vertrag widerrufen wollen, dann füllen Sie bitte dieses Formular aus und senden Sie es zurück.)', [
+    `An ${F.name}, ${F.strasse}, ${F.plzort}, E-Mail: ${F.email}:`,
+    'Hiermit widerrufe(n) ich/wir (*) den von mir/uns (*) abgeschlossenen Vertrag über den Kauf der folgenden Waren (*)/die Erbringung der folgenden Dienstleistung (*)', 'Bestellt am (*)/erhalten am (*)', 'Name des/der Verbraucher(s)', 'Anschrift des/der Verbraucher(s)', 'Unterschrift des/der Verbraucher(s) (nur bei Mitteilung auf Papier)', 'Datum'], '(*) Unzutreffendes streichen.'] };
+  const en = { titel: 'Instructions on withdrawal', teile: [['Right of withdrawal', [
+    'You have the right to withdraw from this contract within 14 days without giving any reason.',
+    'The withdrawal period will expire after 14 days from the day on which you acquire, or a third party other than the carrier and indicated by you acquires, physical possession of the goods.',
+    `To exercise the right of withdrawal, you must inform us (${wer}) of your decision to withdraw from this contract by an unequivocal statement (e.g. a letter sent by post or e-mail). You may use the attached model withdrawal form, but it is not obligatory.`,
+    'To meet the withdrawal deadline, it is sufficient for you to send your communication concerning your exercise of the right of withdrawal before the withdrawal period has expired.']],
+  ['Effects of withdrawal', [
+    'If you withdraw from this contract, we shall reimburse to you all payments received from you, including the costs of delivery (with the exception of the supplementary costs resulting from your choice of a type of delivery other than the least expensive type of standard delivery offered by us), without undue delay and in any event not later than 14 days from the day on which we are informed about your decision to withdraw from this contract. We will carry out such reimbursement using the same means of payment as you used for the initial transaction, unless you have expressly agreed otherwise; in any event, you will not incur any fees as a result of such reimbursement.',
+    'We may withhold reimbursement until we have received the goods back or you have supplied evidence of having sent back the goods, whichever is the earliest.',
+    'You shall send back the goods or hand them over to us, without undue delay and in any event not later than 14 days from the day on which you communicate your withdrawal from this contract to us. The deadline is met if you send back the goods before the period of 14 days has expired.',
+    k ? `You will have to bear the direct cost of returning the goods. The cost is estimated at a maximum of approximately ${eurK} EUR.` : 'We will bear the cost of returning the goods.',
+    'You are only liable for any diminished value of the goods resulting from the handling other than what is necessary to establish the nature, characteristics and functioning of the goods.']]],
+  form: ['Model withdrawal form', '(complete and return this form only if you wish to withdraw from the contract)', [
+    `To ${F.name}, ${F.strasse}, ${F.plzort}, e-mail: ${F.email}:`, 'I/We (*) hereby give notice that I/We (*) withdraw from my/our (*) contract of sale of the following goods (*)/for the provision of the following service (*)', 'Ordered on (*)/received on (*)', 'Name of consumer(s)', 'Address of consumer(s)', 'Signature of consumer(s) (only if this form is notified on paper)', 'Date'], '(*) Delete as appropriate.'] };
+  const fr = { titel: 'Informations concernant l’exercice du droit de rétractation', teile: [['Droit de rétractation', [
+    'Vous avez le droit de vous rétracter du présent contrat sans donner de motif dans un délai de quatorze jours.',
+    'Le délai de rétractation expire quatorze jours après le jour où vous-même, ou un tiers autre que le transporteur et désigné par vous, prend physiquement possession du bien.',
+    `Pour exercer le droit de rétractation, vous devez nous notifier (${wer}) votre décision de rétractation du présent contrat au moyen d’une déclaration dénuée d’ambiguïté (par exemple, lettre envoyée par la poste ou courrier électronique). Vous pouvez utiliser le modèle de formulaire de rétractation mais ce n’est pas obligatoire.`,
+    'Pour que le délai de rétractation soit respecté, il suffit que vous transmettiez votre communication relative à l’exercice du droit de rétractation avant l’expiration du délai de rétractation.']],
+  ['Effets de la rétractation', [
+    'En cas de rétractation de votre part du présent contrat, nous vous rembourserons tous les paiements reçus de vous, y compris les frais de livraison (à l’exception des frais supplémentaires découlant du fait que vous avez choisi, le cas échéant, un mode de livraison autre que le mode moins coûteux de livraison standard proposé par nous) sans retard excessif et, en tout état de cause, au plus tard quatorze jours à compter du jour où nous sommes informés de votre décision de rétractation du présent contrat. Nous procéderons au remboursement en utilisant le même moyen de paiement que celui que vous aurez utilisé pour la transaction initiale, sauf si vous convenez expressément d’un moyen différent ; en tout état de cause, ce remboursement n’occasionnera pas de frais pour vous.',
+    'Nous pouvons différer le remboursement jusqu’à ce que nous ayons reçu le bien ou jusqu’à ce que vous ayez fourni une preuve d’expédition du bien, la date retenue étant celle du premier de ces faits.',
+    'Vous devrez renvoyer ou rendre le bien à nous-mêmes, sans retard excessif et, en tout état de cause, au plus tard quatorze jours après que vous nous aurez communiqué votre décision de rétractation du présent contrat. Ce délai est réputé respecté si vous renvoyez le bien avant l’expiration du délai de quatorze jours.',
+    k ? `Vous devrez prendre en charge les frais directs de renvoi du bien. Ces frais sont estimés à un maximum d’environ ${eurK} EUR.` : 'Nous prendrons en charge les frais de renvoi du bien.',
+    'Votre responsabilité n’est engagée qu’à l’égard de la dépréciation du bien résultant de manipulations autres que celles nécessaires pour établir la nature, les caractéristiques et le bon fonctionnement de ce bien.']]],
+  form: ['Modèle de formulaire de rétractation', '(Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat)', [
+    `À l’attention de ${F.name}, ${F.strasse}, ${F.plzort}, e-mail : ${F.email} :`, 'Je/nous (*) vous notifie/notifions (*) par la présente ma/notre (*) rétractation du contrat portant sur la vente du bien (*)/pour la prestation de services (*) ci-dessous', 'Commandé le (*)/reçu le (*)', 'Nom du (des) consommateur(s)', 'Adresse du (des) consommateur(s)', 'Signature du (des) consommateur(s) (uniquement en cas de notification du présent formulaire sur papier)', 'Date'], '(*) Rayez la mention inutile.'] };
+  return l === 'fr' ? [de, fr] : l === 'en' ? [de, en] : [de];
+}
+function buildBestellungPdf(m, S, icons, agb) {
+  const inv = m.inv, G = m.G, b = inv.bst || {}, k = inv.kunde, fs = 8;
+  const T2 = (de, fr, en) => ({ t: de, x: G.X({ fr, en }) });
+  const fz = [inv.fz.marke, inv.fz.modell].filter(Boolean).join(' ') + (inv.fz.fin ? ' · FIN ' + inv.fz.fin : '');
+  const linie = it => ({ stack: [{ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 235, y2: 0, lineWidth: 0.6 }], margin: [0, 26, 0, 2] }, pt(it, 7.5)] });
+  const kopf = (it, neu) => ({ stack: [{ text: it.t, bold: true, fontSize: 13, color: BLUE }, ...(it.x ? [{ text: it.x, fontSize: 9.5, italics: true, color: '#555' }] : [])], margin: [0, 0, 0, 8], ...(neu ? { pageBreak: 'before' } : {}) });
+  const uKaeufer = T2('Ort, Datum, Unterschrift Käufer', 'Lieu, date, signature de l’acheteur', 'Place, date, signature of buyer');
+  const c = pdfHead(m, m.title, '', '');
+  const extra = [k.tel && 'Tel. ' + k.tel, k.email, k.ausweis && 'Ausweis-Nr. ' + k.ausweis, m.privat ? 'Privatperson (Verbraucher)' : 'Unternehmer'].filter(Boolean).join(' · ');
+  c.push({ text: extra, fontSize: 8, color: '#444', margin: [0, 0, 0, 6] });
+  c.push(pt(m.intro, 9.5, [0, 0, 0, 5]), pdfPosTabelle(m), pdfTotals(m, m.totals));
+  // zweisprachig passt nicht alles auf eine Seite: Bedingungen ab der Bindung stehen dann zusammen mit den Unterschriften auf Seite 2
+  const teil2 = G.on ? m.texte.findIndex(t => ['bindung', 'schaden'].includes(t.k)) : -1;
+  m.texte.forEach((t, i) => {
+    if (i === teil2) c.push(kopf(T2('Bedingungen der Bestellung', 'Conditions de la commande', 'Terms of the order'), true));
+    c.push(pt(t, teil2 >= 0 && i >= teil2 ? 9.5 : fs, [0, 0, 0, teil2 >= 0 && i >= teil2 ? 6 : 2.5]));
+  });
+  c.push({ columns: [linie(uKaeufer), linie(T2(`Annahme durch ${m.F.name}: Ort, Datum, Unterschrift`, 'Acceptation par le vendeur : lieu, date, signature', 'Acceptance by the seller: place, date, signature'))], columnGap: 30, unbreakable: true });
+  if (m.zusatz) {   // § 476 BGB: Käufer vorher eigens informieren, ausdrücklich und gesondert vereinbaren
+    c.push(kopf(T2('Gesonderte Vereinbarung zur Bestellung', 'Accord séparé relatif à la commande', 'Separate agreement to the order'), true));
+    c.push({ text: `${fz}\n${G.L('Käufer')}: ${[k.name, k.strasse, k.plzort].filter(Boolean).join(', ')}`, fontSize: 9.5, margin: [0, 0, 0, 10] });
+    c.push(pt(T2('Der Käufer wird hiermit vor Abgabe der Bestellung eigens auf Folgendes hingewiesen:', 'Avant de passer commande, l’acheteur est spécialement informé de ce qui suit :', 'Before placing the order, the buyer is specifically informed of the following:'), 9.5, [0, 0, 0, 8]));
+    let n = 1;
+    c.push(pt(T2(`${n}. Bekannte Mängel und Unfallschäden. Das Fahrzeug weicht in folgenden Punkten von dem ab, was bei vergleichbaren Fahrzeugen üblich ist:`, 'Défauts et dommages connus. Le véhicule diffère sur les points suivants de ce qui est habituel pour des véhicules comparables :', 'Known defects and accident damage. The vehicle deviates in the following respects from what is usual for comparable vehicles:'), 9.5));
+    c.push({ text: String(b.maengel || '').trim() || '________________________________________________________________', fontSize: 10, bold: true, margin: [12, 3, 0, 12] });
+    if (m.verkuerzt) c.push(pt(T2(`${++n}. Gewährleistungsverkürzung auf 12 Monate. Gesetzlich verjähren Ansprüche wegen Mängeln in zwei Jahren ab Übergabe. Für dieses gebrauchte Fahrzeug wird die Frist auf ein Jahr ab Übergabe verkürzt. ${S && S.agbAnhaengen ? '(Ausnahmen siehe AGB, Abschnitt VI.)' : 'Ausgenommen sind Vorsatz, grobe Fahrlässigkeit, arglistig verschwiegene Mängel und Personenschäden.'}`,
+      'Garantie réduite à 12 mois. La loi prévoit un délai de deux ans à compter de la remise. Pour ce véhicule d’occasion, il est réduit à un an à compter de la remise. (Exceptions : dol, faute lourde, vices dissimulés, dommages corporels.)', 'Warranty reduced to 12 months. By law, claims for defects become time-barred two years after handover. For this used vehicle the period is reduced to one year from handover. (Exceptions: intent, gross negligence, concealed defects, personal injury.)'), 9.5, [0, 0, 0, 12]));
+    c.push(pt(T2('Der Käufer ist damit ausdrücklich einverstanden.', 'L’acheteur l’accepte expressément.', 'The buyer expressly agrees.'), 9.5));
+    c.push({ ...linie(uKaeufer), unbreakable: true });
+  }
+  if (m.widerruf) widerrufTexte(m).forEach(w => {
+    c.push(kopf({ t: w.titel }, true));
+    w.teile.forEach(([h, l]) => { c.push({ text: h, bold: true, fontSize: 10, margin: [0, 2, 0, 3] }); l.forEach(t => c.push({ text: t, fontSize: 8.5, margin: [0, 0, 0, 4] })); });
+    const [h, sub, z, stern] = w.form;
+    c.push({ stack: [{ text: h, bold: true, fontSize: 11, color: BLUE, margin: [0, 8, 0, 2] }, { text: sub, fontSize: 8.5, margin: [0, 0, 0, 4] },
+      ...z.map((t, i) => ({ text: '– ' + t + (i ? ' ______________________________' : ''), fontSize: 8.5, margin: [0, 0, 0, 6] })), { text: stern, fontSize: 7.5 }], unbreakable: true });
+  });
+  if (S.agbAnhaengen && agb) c.push(...pdfAgb(agbBestellung(agb)));
+  return pdfDoc(c, m, icons, 'Verbindliche Bestellung');
 }
 
 /* ---------- Vermittlung (Agenturverkauf im Namen eines privaten Eigentümers) ---------- */
@@ -31374,7 +31516,7 @@ function kundeLines(inv) {
 }
 function metaRows(m, title, nrLabel, nr, datum) {
   const G = m.G, inv = m.inv;
-  const meta = [...(m.proforma ? [] : [[G.L(nrLabel), nr]]), [G.L(['RECHNUNG', 'STORNORECHNUNG', 'GUTSCHRIFT', 'VERMITTLUNGSRECHNUNG'].includes(title) ? 'Rechnungsdatum:' : 'Datum:'), dateShort(datum || inv.datum)]];
+  const meta = [...(m.bestellung ? [] : [[G.L(nrLabel), nr]]), [G.L(['RECHNUNG', 'STORNORECHNUNG', 'GUTSCHRIFT', 'VERMITTLUNGSRECHNUNG'].includes(title) ? 'Rechnungsdatum:' : 'Datum:'), dateShort(datum || inv.datum)]];
   if (title === 'RECHNUNG' || title === 'VERMITTLUNGSRECHNUNG') meta.push([G.L(m.provision ? 'Leistungsdatum:' : 'Lieferdatum:'), dateShort(inv.lieferdatum || inv.datum)]);
   return meta;
 }
@@ -31488,16 +31630,8 @@ function pdfTotals(m, totals) {
     { text: t[1], fontSize: 9, bold: !!t[2], alignment: 'right', color: i === lastB ? 'white' : '#000', fillColor: i === lastB ? HEAD : null }]) }, layout: { defaultBorder: false, paddingTop: () => 2, paddingBottom: () => 2 } }], margin: [0, 6, 0, 6] };
 }
 
-function pdfInvoiceContent(m) {
-  const inv = m.inv, G = m.G;
-  const c = [];
-  const fs = G.on ? 7.2 : 8;
-  c.push(...pdfHead(m, m.title, m.nrLabel, inv.nr));
-  c.push({ text: m.proforma ? G.L('PROFORMA, KEINE RECHNUNG') : G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
-  if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) c.push(pt(s, 9, [0, 0, 0, 5])); }
-  if (m.anrede.t.trim()) c.push(pt(m.anrede, 9.5, [0, 0, 0, 3]));
-  if (m.intro.t.trim()) c.push(pt(m.intro, 9.5, [0, 0, 0, 6]));
-
+function pdfPosTabelle(m) {
+  const G = m.G;
   const showNetto = m.showNetto !== undefined ? m.showNetto : m.T.mode === 'regel';
   const hdr = ['Pos.', 'Bezeichnung', 'Menge', showNetto ? 'E-Preis netto' : 'E-Preis', 'Gesamt'].map((t, i) => ({ text: G.L2(t), bold: true, color: i >= 3 ? '#000' : 'white', fillColor: i >= 3 ? '#d9d9d9' : HEAD, alignment: i === 1 ? 'center' : (i >= 2 ? 'right' : 'left'), fontSize: G.on ? 8 : 9 }));
   const body = [hdr];
@@ -31506,7 +31640,20 @@ function pdfInvoiceContent(m) {
     const v = eur(showNetto ? p.netto : p.betrag);
     body.push([{ text: String(i + 1), fontSize: 9, alignment: 'center' }, desc, { text: '1', fontSize: 9, alignment: 'right' }, { text: v, fontSize: 9, alignment: 'right' }, { text: v, fontSize: 9, alignment: 'right' }]);
   });
-  c.push({ table: { headerRows: 1, widths: [28, '*', 40, 75, 75], body }, layout: { hLineWidth: (i, n) => (i === 1 || i === n.table.body.length) ? 1 : 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3 } });
+  return { table: { headerRows: 1, widths: [28, '*', 40, 75, 75], body }, layout: { hLineWidth: (i, n) => (i === 1 || i === n.table.body.length) ? 1 : 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3 } };
+}
+
+function pdfInvoiceContent(m) {
+  const inv = m.inv, G = m.G;
+  const c = [];
+  const fs = G.on ? 7.2 : 8;
+  c.push(...pdfHead(m, m.title, m.nrLabel, inv.nr));
+  c.push({ text: G.L(m.title) + ' NR. ' + inv.nr, bold: true, color: BLUE, fontSize: 11.5, margin: [0, 0, 0, 6] });
+  if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) c.push(pt(s, 9, [0, 0, 0, 5])); }
+  if (m.anrede.t.trim()) c.push(pt(m.anrede, 9.5, [0, 0, 0, 3]));
+  if (m.intro.t.trim()) c.push(pt(m.intro, 9.5, [0, 0, 0, 6]));
+
+  c.push(pdfPosTabelle(m));
   c.push(pdfTotals(m, m.totals));
 
   m.texte.filter(t => t.k !== 'storno').forEach(t => c.push(pt(t, fs)));
@@ -31548,9 +31695,10 @@ function pdfDoc(content, m, icons, title) {
 
 function buildInvoicePdf(m, S, icons, agb) {
   if (m.pkv) return buildPkvPdf(m.inv);
+  if (m.bestellung) return buildBestellungPdf(m, S, icons, agb);
   const content = pdfInvoiceContent(m);
-  if (S.agbAnhaengen && agb && !m.art && (m.proforma || m.title === 'RECHNUNG')) content.push(...pdfAgb(agb));
-  return pdfDoc(content, m, icons, m.proforma ? 'Proforma, keine Rechnung' : undefined);
+  if (S.agbAnhaengen && agb && !m.art && m.title === 'RECHNUNG') content.push(...pdfAgb(agb));
+  return pdfDoc(content, m, icons);
 }
 
 function pdfSimpleTable(m, posItem, betrag, totalLabel) {
@@ -31675,7 +31823,7 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   const fsz = G.on ? 15 : 17;
   const ch = [];
   ch.push(...X.head(m.title, m.nrLabel, inv.nr));
-  ch.push(P(m.proforma ? G.L('PROFORMA, KEINE RECHNUNG') : G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
+  ch.push(P(G.L(m.title) + ' NR. ' + inv.nr, { bold: true, color: '1F7BC0', size: 23, after: 160 }));
   if (m.art) { const s = m.items.find(i => i.k === 'storno'); if (s && s.t.trim()) ch.push(PX(s, { after: 120 })); }
   if (m.anrede.t.trim()) ch.push(PX(m.anrede, { size: G.on ? 18 : 20, after: G.on ? 60 : 100 }));
   if (m.intro.t.trim()) ch.push(PX(m.intro, { size: G.on ? 18 : 20, after: G.on ? 100 : 160 }));
@@ -31698,7 +31846,7 @@ function buildInvoiceDocx(D, m, S, icons, agb) {
   if (m.gruss.t.trim()) ch.push(PX(m.gruss, { size: fsz, after: 120 }));
   ch.push(P(m.F.name + '\n' + m.F.unterzeichner, { size: 18, before: 120 }));
   const sections = [{ properties: DOCX_PAGE, footers: { default: X.footer }, children: ch }];
-  if (S.agbAnhaengen && agb && !m.art && (m.proforma || m.title === 'RECHNUNG')) {
+  if (S.agbAnhaengen && agb && !m.art && m.title === 'RECHNUNG') {
     const a = [P('Allgemeine Geschäftsbedingungen für den Verkauf von Kraftfahrzeugen', { bold: true, size: 18, after: 100 })];
     agb.forEach(p => a.push(new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: { after: 10, before: p.h ? 40 : 0, line: 128, lineRule: 'exact' }, children: [new TextRun({ text: p.t, size: p.h ? 11 : 10, bold: p.h, font: 'Arial' })] })));
     sections.push({ properties: { ...DOCX_PAGE, column: { space: 280, count: 2 } }, footers: { default: X.footer }, children: a });
@@ -31749,7 +31897,7 @@ const STEUERART = { regel: 'steuerpflichtig 19 %', diff: 'Differenzbesteuerung �
 function steuerberaterCSV(list, S, von, bis) {
   const num = c => (c / 100).toFixed(2).replace('.', ',');
   const q = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const rows = list.filter(a => !a.demo && a.belegart !== 'pkv' && a.belegart !== 'proforma' && a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
+  const rows = list.filter(a => !a.demo && a.belegart !== 'pkv' && a.belegart !== 'bestellung' && a.datum >= von && a.datum <= bis).sort((a, b) => a.datum.localeCompare(b.datum) || (parseInt(a.nr, 10) - parseInt(b.nr, 10)));
   const out = [];
   out.push(['Rechnungs-Nr.', 'Datum', 'Belegart', 'Bezug', 'Käufer', 'Firma', 'Land', 'USt-IdNr. Käufer', 'Verkaufsart', 'Steuerart', 'Netto', 'USt', 'Brutto', 'Kaution', 'Kaution Status', 'Zahlart', 'Fremdgeld Kaufpreis (Vermittlung)', 'Marke', 'Modell', 'FIN', 'storniert durch'].join(';'));
   const zm = {};
@@ -32030,7 +32178,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = API; else 
 </script>
 <input type="file" id="scanFile" accept="image/*" multiple hidden>
 <script>
-const AGB = [{"h": true, "t": "I. Kaufvertrag, Übertragung von Rechten und Pflichten"}, {"h": false, "t": "1. Der Käufer ist an die Bestellung zehn Tage, bei Nutzfahrzeugen zwei Wochen, gebunden. Der Kaufvertrag ist abgeschlossen, wenn der Verkäufer die Annahme der Bestellung des Kaufgegenstandes innerhalb dieser Frist schriftlich bestätigt hat oder die Lieferung ausgeführt ist."}, {"h": false, "t": "2. Die Übertragung von Rechten und Pflichten aus dem Kaufvertrag bedarf der vorherigen schriftlichen Zustimmung des Vertragspartners."}, {"h": false, "t": "3. Im Einzelfall zwischen den Vertragsparteien getroffene Vereinbarungen (auch Nebenabreden, Ergänzungen und Änderungen) haben in jedem Fall Vorrang vor diesen Geschäftsbedingungen."}, {"h": true, "t": "II. Zahlung, Zahlungsverzug, Aufrechnung"}, {"h": false, "t": "1. Der Kaufpreis, die Preise für Nebenleistungen und verauslagte Kosten sind bei Übergabe des Kaufgegenstandes - spätestens jedoch acht Tage nach Zugang der schriftlichen Bereitstellungsanzeige und Aushändigung oder Übersendung der Rechnung - zur Zahlung in bar fällig."}, {"h": false, "t": "2. Zahlungsanweisungen, Schecks und Wechsel werden nur nach besonderer schriftlicher Vereinbarung und nur zahlungshalber angenommen unter Berechnung aller Einziehungs - und Diskontspesen"}, {"h": false, "t": "3. Sind zwischen Verkäufer und Käufer Teilzahlungen vereinbart und ist der Käufer eine juristische Person oder ist der Kredit nach dem Inhalt des Vertrages für seine bereits ausgeübte gewerbliche oder selbstständige berufliche Tätigkeit bestimmt, wird die gesamte Restschuld - ohne Rücksicht auf die Fälligkeit etwaiger Wechsel - einschließlich bis zum Fälligkeitstag aufgelaufener vereinbarter Zinsen fällig, wenn der Käufer mit mindestens zwei aufeinander folgenden Teilzahlungen ganz oder teilweise und mindestens 10%, bei einer Laufzeit des Kreditvertrages über drei Jahre mit 5% des Teilzahlungspreises in Verzug ist. Die gesamte Restschuld wird ferner fällig, wenn der Käufer seine Zahlungen allgemein eingestellt oder wenn über sein Vermögen das Insolvenzverfahren beantragt ist."}, {"h": false, "t": "Statt die Restschuld zu verlangen, kann der Verkäufer - unbeschadet seiner Rechte aus Abschnitt VI Ziffer 2 - dem Käufer schriftlich eine Nachfrist von zwei Wochen zur Zahlung des rückständigen Betrages setzen mit der Erklärung, dass er bei Nichtzahlung innerhalb der Nachfrist die Erfüllung des Vertrages durch den Käufer ablehne. Nach erfolglosem Ablauf der Nachfrist ist der Verkäufer berechtigt, durch schriftliche Erklärung vom Vertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen; der Anspruch auf Erfüllung ist ausgeschlossen."}, {"h": false, "t": "4. Eine zwischen Verkäufer und Käufer getroffene Vereinbarung von Teilzahlungen, die nicht unter Ziffer 3 fällt, kann der Verkäufer kündigen und Zahlung der Restschuld verlangen, wenn"}, {"h": false, "t": "a) der Käufer mit mindestens zwei aufeinander folgenden Teilzahlungen ganz oder teilweise in Verzug kommt und der rückständige Betrag mindestens 10%, bei einer Laufzeit der Teilzahlungen von mehr als drei Jahren mindestens 5% des Teilzahlungspreises beträgt und"}, {"h": false, "t": "b) der Verkäufer dem Käufer erfolglos eine zweiwöchige Frist zur Zahlung des rückständigen Betrages mit der Erklärung gesetzt hat, dass er bei Nichtzahlung innerhalb der Frist die gesamte Restschuld verlange."}, {"h": false, "t": "Verlangt der Verkäufer Zahlung der Restschuld, so vermindert sich diese um die Zinsen und sonstigen laufzeitabhängigen Kosten der Teilzahlungen, die bei staffelmäßiger Berechnung auf die Zeit nach Fälligkeit der Restschuld entfallen"}, {"h": false, "t": "Statt Zahlung der Restschuld zu verlangen, kann der Verkäufer im Falle des Absatzes 1 a) unbeschadet seiner Rechte aus Abschnitt VI Ziffer 2 dem Käufer schriftlich eine Nachfrist von zwei Wochen setzen mit der Erklärung, dass er bei Nichtzahlung innerhalb einer Nachfrist die Erfüllung des Vertrages durch den Käufer ablehne und von diesem zurücktrete. Nach erfolglosem Ablauf der Nachfrist kann der Verkäufer durch schriftliche Erklärung vom Vertrag zurücktreten; der Anspruch auf Erfüllung ist ausgeschlossen."}, {"h": false, "t": "5. Gegen die Ansprüche des Verkäufers kann der Käufer nur dann aufrechnen, wenn die Gegenforderung des Käufers unbestritten ist oder ein rechtskräftiger Titel vorliegt; ein Zurückbehaltungsrecht kann der Käufer nur geltend machen, soweit es auf Ansprüchen aus dem Kaufvertrag beruht."}, {"h": false, "t": "6. Verzugszinsen werden mit 5% über dem von der Deutschen Bundesbank bekannt gegebenen Basiszinssatz berechnet. Sie sind höher oder niedriger anzusetzen, wenn der Verkäufer eine Belastung mit einem höheren Zinssatz oder der Käufer eine geringere Belastung nachweist."}, {"h": true, "t": "III. Lieferung und Lieferverzug"}, {"h": false, "t": "1. Liefertermine und Lieferfristen, die verbindlich oder unverbindlich vereinbart werden können, sind schriftlich anzugeben, Lieferfristen beginnen mit Vertragsabschluss. Werden nachträglich schriftlich Vertragsveränderungen vereinbart, ist erforderlichenfalls gleichzeitig ein neuer Liefertermin oder eine neue Lieferfrist zu vereinbaren."}, {"h": false, "t": "2. Der Käufer kann zehn Tage - bei Nutzfahrzeugen vier Wochen - nach Überschreiten eines unverbindlichen Liefertermins oder einer unverbindlichen Lieferfrist den Verkäufer schriftlich auffordern, binnen angemessener Frist zu liefern mit dem Hinweis, dass er die Abnahme des Kaufgegenstandes nach Ablauf der Frist ablehne. Mit dem Zugang der Aufforderung kommt der Verkäufer in Verzug. Der Käufer kann neben Lieferung Ersatz eines durch die Verzögerung etwa entstandenen Schadens verlangen, dieser Anspruch beschränkt sich bei leichter Fahrlässigkeit des Verkäufers auf höchstens 5% des vereinbarten Kaufpreises."}, {"h": false, "t": "3. Nach erfolglosem Ablauf der Nachfrist ist der Käufer berechtigt, durch schriftliche Erklärung vom Kaufvertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen; dieser beschränkt sich bei leichter Fahrlässigkeit auf höchstens 10 % des vereinbarten Kaufpreises. Ist der Käufer eine juristische Person des öffentlichen Rechts, ein öffentlich rechtliches Sondervermögen oder ein Unternehmer, der bei Abschluss des Vertrages in Ausübung seiner gewerblichen oder selbstständigen beruflichen Tätigkeit handelt, steht ihm ein Schadensersatzanspruch bei Vorsatz oder grober Fahrlässigkeit des Verkäufers zu."}, {"h": false, "t": "Der Anspruch auf Lieferung ist in den Fällen dieser Ziffer ausgeschlossen."}, {"h": false, "t": "4. Wird dem Verkäufer, während er in Verzug ist, die Lieferung durch Zufall unmöglich, so haftet er gleichwohl nach Maßgabe der Ziffern 2 und 3, es sei denn, dass der Schaden auch bei rechtzeitiger Lieferung eingetreten sein würde."}, {"h": false, "t": "5. Wird ein verbindlicher Liefertermin oder eine verbindliche Lieferfrist überschritten, kommt der Verkäufer bereits mit Überschreiten des Liefertermins oder der Lieferfrist in Verzug. Die Rechte des Käufers bestimmen sich dann nach Ziffer 2 Satz 3 sowie nach Ziffer 3 und 4 dieses Abschnittes."}, {"h": true, "t": "IV. Abnahme"}, {"h": false, "t": "1. Der Käufer hat das Recht, innerhalb von acht Tagen nach Zugang der Bereitstellungsanzeige den Kaufgegenstand am vereinbarten Abnahmeort zu prüfen und die Pflicht innerhalb dieser Frist den Kaufgegenstand abzunehmen."}, {"h": false, "t": "2. Eine etwaige Probefahrt vor Abnahme ist in den Grenzen üblicher Probefahrten bis höchstens 20 Km zu halten."}, {"h": false, "t": "3. Bleibt der Käufer mit der Abnahme des Kaufgegenstandes länger als acht Tage ab Zugang der Bereitstellungsanzeige vorsätzlich oder grob fahrlässig im Rückstand, so kann der Verkäufer dem Käufer schriftlich eine Nachfrist von acht Tagen setzen mit der Erklärung, dass er nach Ablauf dieser Frist eine Abnahme ablehne. Nach erfolglosem Ablauf der Nachfrist ist der Verkäufer berechtigt, durch schriftliche Erklärung vom Kaufvertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen. Der Setzung einer Nachfrist bedarf es nicht, wenn der Käufer die Abnahme ernsthaft und endgültig verweigert oder offenkundig auch innerhalb der Nachfrist zur Zahlung des Kaufpreises nicht imstande ist. Bei Nutzfahrzeugen bedarf es in diesen Fällen auch nicht der Bereitstellung."}, {"h": false, "t": "4. Verlangt der Verkäufer Schadenersatz, so beträgt dieser 15% des vereinbarten Kaufpreises. Der Schadensbetrag ist höher oder niedriger anzusetzen, wenn der Verkäufer einen höheren oder der Käufer einen geringeren Schaden nachweist."}, {"h": true, "t": "V. Eigentumsvorbehalt"}, {"h": false, "t": "1. Der Kaufgegenstand bleibt bis zum Ausgleich der dem Verkäufer auf Grund des Kaufvertrages zustehenden Forderungen Eigentum des Verkäufers. Der Eigentumsvorbehalt bleibt auch bestehen für alle Forderungen, die der Verkäufer gegen den Käufer im Zusammenhang mit dem Kaufgegenstand z.B. auf Grund von Reparaturen oder Ersatzteillieferungen sowie sonstigen Leistungen einschließlich Treibstofflieferungen nachträglich erwirbt. Ist der Käufer eine juristische Person des öffentlichen Rechts, ein öffentlich rechtliches Sondervermögen oder ein Unternehmer, der bei Abschluss des Vertrages in Ausübung seiner gewerblichen oder selbständigen beruflichen Tätigkeit handelt, gilt der Eigentumsvorbehalt auch für die Forderungen, die der Verkäufer aus seinen laufenden Geschäftsbeziehungen gegenüber dem Käufer hat. Während der Dauer des Eigentumsvorbehalts steht das Recht zum Besitz des Fahrzeugbriefes dem Verkäufer zu. Auf Verlangen des Käufers ist der Verkäufer zum Verzicht auf den Eigentumsvorbehalt verpflichtet, wenn der Käufer sämtliche mit dem Kaufgegenstand im Zusammenhang stehende Forderungen erfüllt hat und für die übrigen Forderungen aus der laufenden Geschäftsbeziehung eine angemessene Sicherung besteht."}, {"h": false, "t": "2. Der Verkäufer kann den Kaufgegenstand herausverlangen, wenn"}, {"h": false, "t": "a) bei einem unter Abschnitt III Ziffer 3 Absatz 1 genannten Käufer die dort erwähnten Voraussetzungen oder"}, {"h": false, "t": "b) bei einem unter Abschnitt III Ziffer 4 genannten Käufer die dort erwähnten Voraussetzungen vorliegen oder jener Käufer die eidesstattliche Versicherung hat oder"}, {"h": false, "t": "c) der Käufer seiner Verpflichtung aus den nachstehenden Ziffern 3 oder 4 nicht nachkommt. Zurückbehaltungsrechte des Käufers , die nicht auf dem Kaufvertrag beruhen, sind ausgeschlossen."}, {"h": false, "t": "Nimmt der Verkäufer den Kaufgegenstand wieder an sich, so sind Verkäufer und Käufer sich darüber einig, dass der Verkäufer dem Käufer den gewöhnlichen Verkaufswert des Kaufgegenstandes im Zeitpunkt der Rücknahme vergütet. Auf Wunsch des Käufers, der nur unverzüglich nach Rücknahme des Kaufgegenstandes geäußert werden kann, wird nach Wahl des Käufers ein öffentlich bestellter und vereidigter Sachverständiger, z.B. der Deutsche Automobil Treuhand GmbH (DAT), den gewöhnlichen Verkaufswert ermitteln. Der Verkäufer kann dem Käufer erneut schriftlich eine angemessene Frist zur Erfüllung seiner Verpflichtung setzen und ankündigen, dass er, wenn der Käufer sie innerhalb dieser Frist erfüllt, die Rückgabe des Kaufgegenstandes unter Berücksichtigung des gezahlten gewöhnlichen Verkaufswertes anbieten werde. Außer im Falle des Abschnitts III Ziffer 4 trägt der Käufer sämtliche Kosten der Rücknahme und der Verwertung des Kaufgegenstandes. Die Verwertungskosten betragen ohne Nachweis 5% des Verwertungserlöses. Sie sind höher oder niedriger anzusetzen, wenn der Verkäufer höhere oder der Käufer niedrigere Kosten nachweist."}, {"h": false, "t": "3. Solange der Eigentumsvorbehalt besteht, sind nur mit vorheriger schriftlicher Zustimmung des Verkäufers eine Veräußerung, Verpfändung, Sicherungsübereignung, Vermietung und anderweitige, die Sicherung des Verkäufers beeinträchtigende Überlassung oder Veränderung des Kaufgegenstandes zulässig."}, {"h": false, "t": "4. Bei Zugriffen von Dritten, insbesondere bei Pfändung des Kaufgegenstandes oder bei Ausübung des Unternehmerpfandrechts einer Werkstatt, hat der Käufer dem Verkäufer unverzüglich schriftlich Mitteilung zu machen sowie den Dritten unverzüglich auf den Eigentumsvorbehalt des Verkäufers hinzuweisen."}, {"h": false, "t": "5. Wurde der Abschluss einer Vollkasko-Versicherung vereinbart, hat der Käufer diese unverzüglich für die Dauer des Eigentumsvorbehalts mit einer angemessenen Selbstbeteiligung abzuschließen mit der Maßgabe, dass die Rechte aus dem Versicherungsvertrag dem Verkäufer zustehen. Der Käufer ermächtigt den Verkäufer, für sich einen Sicherungsschein über die Fahrzeugvollversicherung zu beantragen und Auskunft über das vorgenannte Versicherungsverhältnis einzuholen. Kommt der Käufer dieser Verpflichtung trotz schriftlicher Mahnung des Verkäufers nicht nach, kann der Verkäufer selbst die Vollkasko-Versicherung auf Kosten des Käufers abschließen, die Versicherungsprämien verauslagen und als Teile der Forderung aus dem Kaufvertrag einziehen."}, {"h": true, "t": "VI. Gewährleistung"}, {"h": false, "t": "Sofern der Käufer kein Verbraucher ist wird der Kaufgegenstand unter Ausschluss jeder Gewährleistung verkauft. Bei Fehlen einer zugesicherten Eigenschaft bleibt ein Anspruch auf Schadenersatz wegen Nichterfüllung unberührt."}, {"h": false, "t": "Ist der Käufer Verbraucher, wird die Gewährleistung für gebrauchte Fahrzeuge auf 12 Monate ab Übergabe verkürzt, wenn dies auf der Rechnung gesondert vereinbart ist. Im Übrigen gelten die gesetzlichen Gewährleistungsrechte."}, {"h": false, "t": "Der Ausschluss und die Verkürzung der Gewährleistung (in diesem Abschnitt und auf der Rechnung) gelten nicht für Ansprüche wegen Vorsatz, grober Fahrlässigkeit, arglistig verschwiegener Mängel, übernommener Garantien sowie wegen Verletzung von Leben, Körper oder Gesundheit."}, {"h": true, "t": "VII. Haftung"}, {"h": false, "t": "1. Der Verkäufer haftet nach Maßgabe der nachfolgenden Bestimmungen für Schäden - gleich aus welchen Rechtsgrund -,wenn er, sein gesetzlicher Vertreter oder sein Erfüllungsgehilfe sie schuldhaft verursacht hat."}, {"h": false, "t": "Bei leichter Fahrlässigkeit haftet er beschränkt: Die Haftung besteht nur, soweit der Schaden Leistungen von Versicherungen übersteigt und Drittschaden nicht im Rahmen des Gesetzes über die Pflichtversicherung für Kraftfahrzeughalter ersetzt wird. Die Haftung beschränkt sich dabei der Höhe nach auf die jeweiligen Mindestversicherungssummen nach dem Gesetz über die Pflichtversicherung für Kraftfahrzeughalter. Nicht ersetzt werden jedoch Wertminderung des Kaufgegenstandes, entgangene Nutzung, insbesondere Mietwagenkosten, entgangener Gewinn, Abschleppkosten und Wageninhalt sowie Ladung."}, {"h": false, "t": "2. Unabhängig von einem Verschulden des Verkäufers bleibt eine etwaige Haftung des Verkäufers nach dem Produkthaftungsgesetz unberührt."}, {"h": false, "t": "3. Der Verkäufer haftet während seines Verzuges auch für den zufälligen Untergang des Kaufgegenstandes. Im Übrigen sind Ansprüche wegen Lieferverzuges in Abschnitt IV abschließend geregelt."}, {"h": false, "t": "4. Ansprüche des Käufers gegen den Verkäufer wegen Fehlens zugesicherter Eigenschaften gemäß Abschnitt VII Satz 2 bleiben unberührt."}, {"h": false, "t": "5. Ausgeschlossen ist die persönliche Haftung der gesetzlichen Vertreter, Erfüllungsgehilfen und Betriebsangehörigen des Verkäufers für von ihnen durch leichte Fahrlässigkeit verursachte Schäden."}, {"h": true, "t": "VIII. Schiedsgutachtverfahren"}, {"h": false, "t": "(Gilt nur für gebrauchte Fahrzeuge mit einem zulässigen Gesamtgewicht von nicht mehr als 2,8t)"}, {"h": false, "t": "1. Soweit der Verkäufer des Gebrauchtwagen-Vertrauenssiegel des Zentralverbandes Deutsches Kraftfahrzeuggewerbe e.V. (ZDK) führt, können die Parteien bei Streitigkeiten aus dem Kaufvertrag - mit Ausnahme über den Kaufpreis - die für den Sitz des Verkäufers zuständige Schiedsstelle für den Gebrauchtwagenhandel anrufen. Die Anrufung muss schriftlich und unverzüglich nach Kenntnis des Streitpunktes, soweit es sich um Garantieansprüche handelt, spätestens acht Tage seit Ablauf der Garantiefrist, in allen anderen Fällen spätestens vor Ablauf von drei Monaten seit Übergabe des Kaufgegenstandes, erfolgen."}, {"h": false, "t": "2. Durch die Entscheidung der Schiedsstelle wird der Rechtsweg nicht ausgeschlossen."}, {"h": false, "t": "3. Durch die Anrufung der Schiedsstelle ist die Verjährung für die Dauer des Verfahrens gehemmt."}, {"h": false, "t": "4. Das Verfahren der Schiedsstelle richtet sich nach deren Geschäfts- und Verfahrensordnung, die den Parteien auf Verlangen von der Schiedsstelle ausgehändigt wird."}, {"h": false, "t": "5. Die Anrufung der Schiedsstelle ist ausgeschlossen, sobald der Rechtsweg beschritten ist."}, {"h": true, "t": "IX. Gerichtsstand"}, {"h": false, "t": "1. Für sämtliche gegenwärtigen und zukünftigen Ansprüche aus der Geschäftsverbindung mit Kaufleuten einschließlich Wechsel- und Scheckforderungen ist ausschließlicher Gerichtsstand der Sitz des Verkäufers."}, {"h": false, "t": "2. Der gleiche Gerichtsstand gilt, wenn der Käufer keinen allgemeinen Gerichtsstand im Inland hat, nach Vertragsschluss seinen Wohnsitz oder gewöhnlichen Aufenthaltsort aus dem Inland verlegt oder sein Wohnsitz oder gewöhnlicher Aufenthaltsort zum Zeitpunkt der Klageerhebung nicht bekannt ist."}];
+const AGB = [{"h": true, "t": "I. Kaufvertrag, Übertragung von Rechten und Pflichten"}, {"h": false, "t": "1. Der Käufer ist an die Bestellung zehn Tage, bei Nutzfahrzeugen zwei Wochen, gebunden. Der Kaufvertrag ist abgeschlossen, wenn der Verkäufer die Annahme der Bestellung des Kaufgegenstandes innerhalb dieser Frist schriftlich bestätigt hat oder die Lieferung ausgeführt ist."}, {"h": false, "t": "2. Die Übertragung von Rechten und Pflichten aus dem Kaufvertrag bedarf der vorherigen schriftlichen Zustimmung des Vertragspartners."}, {"h": false, "t": "3. Im Einzelfall zwischen den Vertragsparteien getroffene Vereinbarungen (auch Nebenabreden, Ergänzungen und Änderungen) haben in jedem Fall Vorrang vor diesen Geschäftsbedingungen."}, {"h": true, "t": "II. Zahlung, Zahlungsverzug, Aufrechnung"}, {"h": false, "t": "1. Der Kaufpreis, die Preise für Nebenleistungen und verauslagte Kosten sind bei Übergabe des Kaufgegenstandes - spätestens jedoch acht Tage nach Zugang der schriftlichen Bereitstellungsanzeige und Aushändigung oder Übersendung der Rechnung - zur Zahlung in bar fällig."}, {"h": false, "t": "2. Zahlungsanweisungen, Schecks und Wechsel werden nur nach besonderer schriftlicher Vereinbarung und nur zahlungshalber angenommen unter Berechnung aller Einziehungs - und Diskontspesen"}, {"h": false, "t": "3. Sind zwischen Verkäufer und Käufer Teilzahlungen vereinbart und ist der Käufer eine juristische Person oder ist der Kredit nach dem Inhalt des Vertrages für seine bereits ausgeübte gewerbliche oder selbstständige berufliche Tätigkeit bestimmt, wird die gesamte Restschuld - ohne Rücksicht auf die Fälligkeit etwaiger Wechsel - einschließlich bis zum Fälligkeitstag aufgelaufener vereinbarter Zinsen fällig, wenn der Käufer mit mindestens zwei aufeinander folgenden Teilzahlungen ganz oder teilweise und mindestens 10%, bei einer Laufzeit des Kreditvertrages über drei Jahre mit 5% des Teilzahlungspreises in Verzug ist. Die gesamte Restschuld wird ferner fällig, wenn der Käufer seine Zahlungen allgemein eingestellt oder wenn über sein Vermögen das Insolvenzverfahren beantragt ist."}, {"h": false, "t": "Statt die Restschuld zu verlangen, kann der Verkäufer - unbeschadet seiner Rechte aus Abschnitt VI Ziffer 2 - dem Käufer schriftlich eine Nachfrist von zwei Wochen zur Zahlung des rückständigen Betrages setzen mit der Erklärung, dass er bei Nichtzahlung innerhalb der Nachfrist die Erfüllung des Vertrages durch den Käufer ablehne. Nach erfolglosem Ablauf der Nachfrist ist der Verkäufer berechtigt, durch schriftliche Erklärung vom Vertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen; der Anspruch auf Erfüllung ist ausgeschlossen."}, {"h": false, "t": "4. Eine zwischen Verkäufer und Käufer getroffene Vereinbarung von Teilzahlungen, die nicht unter Ziffer 3 fällt, kann der Verkäufer kündigen und Zahlung der Restschuld verlangen, wenn"}, {"h": false, "t": "a) der Käufer mit mindestens zwei aufeinander folgenden Teilzahlungen ganz oder teilweise in Verzug kommt und der rückständige Betrag mindestens 10%, bei einer Laufzeit der Teilzahlungen von mehr als drei Jahren mindestens 5% des Teilzahlungspreises beträgt und"}, {"h": false, "t": "b) der Verkäufer dem Käufer erfolglos eine zweiwöchige Frist zur Zahlung des rückständigen Betrages mit der Erklärung gesetzt hat, dass er bei Nichtzahlung innerhalb der Frist die gesamte Restschuld verlange."}, {"h": false, "t": "Verlangt der Verkäufer Zahlung der Restschuld, so vermindert sich diese um die Zinsen und sonstigen laufzeitabhängigen Kosten der Teilzahlungen, die bei staffelmäßiger Berechnung auf die Zeit nach Fälligkeit der Restschuld entfallen"}, {"h": false, "t": "Statt Zahlung der Restschuld zu verlangen, kann der Verkäufer im Falle des Absatzes 1 a) unbeschadet seiner Rechte aus Abschnitt VI Ziffer 2 dem Käufer schriftlich eine Nachfrist von zwei Wochen setzen mit der Erklärung, dass er bei Nichtzahlung innerhalb einer Nachfrist die Erfüllung des Vertrages durch den Käufer ablehne und von diesem zurücktrete. Nach erfolglosem Ablauf der Nachfrist kann der Verkäufer durch schriftliche Erklärung vom Vertrag zurücktreten; der Anspruch auf Erfüllung ist ausgeschlossen."}, {"h": false, "t": "5. Gegen die Ansprüche des Verkäufers kann der Käufer nur dann aufrechnen, wenn die Gegenforderung des Käufers unbestritten ist oder ein rechtskräftiger Titel vorliegt; ein Zurückbehaltungsrecht kann der Käufer nur geltend machen, soweit es auf Ansprüchen aus dem Kaufvertrag beruht."}, {"h": false, "t": "6. Verzugszinsen werden mit 5% über dem von der Deutschen Bundesbank bekannt gegebenen Basiszinssatz berechnet. Sie sind höher oder niedriger anzusetzen, wenn der Verkäufer eine Belastung mit einem höheren Zinssatz oder der Käufer eine geringere Belastung nachweist."}, {"h": true, "t": "III. Lieferung und Lieferverzug"}, {"h": false, "t": "1. Liefertermine und Lieferfristen, die verbindlich oder unverbindlich vereinbart werden können, sind schriftlich anzugeben, Lieferfristen beginnen mit Vertragsabschluss. Werden nachträglich schriftlich Vertragsveränderungen vereinbart, ist erforderlichenfalls gleichzeitig ein neuer Liefertermin oder eine neue Lieferfrist zu vereinbaren."}, {"h": false, "t": "2. Der Käufer kann zehn Tage - bei Nutzfahrzeugen vier Wochen - nach Überschreiten eines unverbindlichen Liefertermins oder einer unverbindlichen Lieferfrist den Verkäufer schriftlich auffordern, binnen angemessener Frist zu liefern mit dem Hinweis, dass er die Abnahme des Kaufgegenstandes nach Ablauf der Frist ablehne. Mit dem Zugang der Aufforderung kommt der Verkäufer in Verzug. Der Käufer kann neben Lieferung Ersatz eines durch die Verzögerung etwa entstandenen Schadens verlangen, dieser Anspruch beschränkt sich bei leichter Fahrlässigkeit des Verkäufers auf höchstens 5% des vereinbarten Kaufpreises."}, {"h": false, "t": "3. Nach erfolglosem Ablauf der Nachfrist ist der Käufer berechtigt, durch schriftliche Erklärung vom Kaufvertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen; dieser beschränkt sich bei leichter Fahrlässigkeit auf höchstens 10 % des vereinbarten Kaufpreises. Ist der Käufer eine juristische Person des öffentlichen Rechts, ein öffentlich rechtliches Sondervermögen oder ein Unternehmer, der bei Abschluss des Vertrages in Ausübung seiner gewerblichen oder selbstständigen beruflichen Tätigkeit handelt, steht ihm ein Schadensersatzanspruch bei Vorsatz oder grober Fahrlässigkeit des Verkäufers zu."}, {"h": false, "t": "Der Anspruch auf Lieferung ist in den Fällen dieser Ziffer ausgeschlossen."}, {"h": false, "t": "4. Wird dem Verkäufer, während er in Verzug ist, die Lieferung durch Zufall unmöglich, so haftet er gleichwohl nach Maßgabe der Ziffern 2 und 3, es sei denn, dass der Schaden auch bei rechtzeitiger Lieferung eingetreten sein würde."}, {"h": false, "t": "5. Wird ein verbindlicher Liefertermin oder eine verbindliche Lieferfrist überschritten, kommt der Verkäufer bereits mit Überschreiten des Liefertermins oder der Lieferfrist in Verzug. Die Rechte des Käufers bestimmen sich dann nach Ziffer 2 Satz 3 sowie nach Ziffer 3 und 4 dieses Abschnittes."}, {"h": true, "t": "IV. Abnahme"}, {"h": false, "t": "1. Der Käufer hat das Recht, innerhalb von acht Tagen nach Zugang der Bereitstellungsanzeige den Kaufgegenstand am vereinbarten Abnahmeort zu prüfen und die Pflicht innerhalb dieser Frist den Kaufgegenstand abzunehmen."}, {"h": false, "t": "2. Eine etwaige Probefahrt vor Abnahme ist in den Grenzen üblicher Probefahrten bis höchstens 20 Km zu halten."}, {"h": false, "t": "3. Bleibt der Käufer mit der Abnahme des Kaufgegenstandes länger als acht Tage ab Zugang der Bereitstellungsanzeige vorsätzlich oder grob fahrlässig im Rückstand, so kann der Verkäufer dem Käufer schriftlich eine Nachfrist von acht Tagen setzen mit der Erklärung, dass er nach Ablauf dieser Frist eine Abnahme ablehne. Nach erfolglosem Ablauf der Nachfrist ist der Verkäufer berechtigt, durch schriftliche Erklärung vom Kaufvertrag zurückzutreten oder Schadenersatz wegen Nichterfüllung zu verlangen. Der Setzung einer Nachfrist bedarf es nicht, wenn der Käufer die Abnahme ernsthaft und endgültig verweigert oder offenkundig auch innerhalb der Nachfrist zur Zahlung des Kaufpreises nicht imstande ist. Bei Nutzfahrzeugen bedarf es in diesen Fällen auch nicht der Bereitstellung."}, {"h": false, "t": "4. Verlangt der Verkäufer Schadenersatz, so beträgt dieser 10% des vereinbarten Kaufpreises. Der Schadensbetrag ist höher oder niedriger anzusetzen, wenn der Verkäufer einen höheren oder der Käufer einen geringeren oder keinen Schaden nachweist."}, {"h": true, "t": "V. Eigentumsvorbehalt"}, {"h": false, "t": "1. Der Kaufgegenstand bleibt bis zum Ausgleich der dem Verkäufer auf Grund des Kaufvertrages zustehenden Forderungen Eigentum des Verkäufers. Der Eigentumsvorbehalt bleibt auch bestehen für alle Forderungen, die der Verkäufer gegen den Käufer im Zusammenhang mit dem Kaufgegenstand z.B. auf Grund von Reparaturen oder Ersatzteillieferungen sowie sonstigen Leistungen einschließlich Treibstofflieferungen nachträglich erwirbt. Ist der Käufer eine juristische Person des öffentlichen Rechts, ein öffentlich rechtliches Sondervermögen oder ein Unternehmer, der bei Abschluss des Vertrages in Ausübung seiner gewerblichen oder selbständigen beruflichen Tätigkeit handelt, gilt der Eigentumsvorbehalt auch für die Forderungen, die der Verkäufer aus seinen laufenden Geschäftsbeziehungen gegenüber dem Käufer hat. Während der Dauer des Eigentumsvorbehalts steht das Recht zum Besitz des Fahrzeugbriefes dem Verkäufer zu. Auf Verlangen des Käufers ist der Verkäufer zum Verzicht auf den Eigentumsvorbehalt verpflichtet, wenn der Käufer sämtliche mit dem Kaufgegenstand im Zusammenhang stehende Forderungen erfüllt hat und für die übrigen Forderungen aus der laufenden Geschäftsbeziehung eine angemessene Sicherung besteht."}, {"h": false, "t": "2. Der Verkäufer kann den Kaufgegenstand herausverlangen, wenn"}, {"h": false, "t": "a) bei einem unter Abschnitt III Ziffer 3 Absatz 1 genannten Käufer die dort erwähnten Voraussetzungen oder"}, {"h": false, "t": "b) bei einem unter Abschnitt III Ziffer 4 genannten Käufer die dort erwähnten Voraussetzungen vorliegen oder jener Käufer die eidesstattliche Versicherung hat oder"}, {"h": false, "t": "c) der Käufer seiner Verpflichtung aus den nachstehenden Ziffern 3 oder 4 nicht nachkommt. Zurückbehaltungsrechte des Käufers , die nicht auf dem Kaufvertrag beruhen, sind ausgeschlossen."}, {"h": false, "t": "Nimmt der Verkäufer den Kaufgegenstand wieder an sich, so sind Verkäufer und Käufer sich darüber einig, dass der Verkäufer dem Käufer den gewöhnlichen Verkaufswert des Kaufgegenstandes im Zeitpunkt der Rücknahme vergütet. Auf Wunsch des Käufers, der nur unverzüglich nach Rücknahme des Kaufgegenstandes geäußert werden kann, wird nach Wahl des Käufers ein öffentlich bestellter und vereidigter Sachverständiger, z.B. der Deutsche Automobil Treuhand GmbH (DAT), den gewöhnlichen Verkaufswert ermitteln. Der Verkäufer kann dem Käufer erneut schriftlich eine angemessene Frist zur Erfüllung seiner Verpflichtung setzen und ankündigen, dass er, wenn der Käufer sie innerhalb dieser Frist erfüllt, die Rückgabe des Kaufgegenstandes unter Berücksichtigung des gezahlten gewöhnlichen Verkaufswertes anbieten werde. Außer im Falle des Abschnitts III Ziffer 4 trägt der Käufer sämtliche Kosten der Rücknahme und der Verwertung des Kaufgegenstandes. Die Verwertungskosten betragen ohne Nachweis 5% des Verwertungserlöses. Sie sind höher oder niedriger anzusetzen, wenn der Verkäufer höhere oder der Käufer niedrigere Kosten nachweist."}, {"h": false, "t": "3. Solange der Eigentumsvorbehalt besteht, sind nur mit vorheriger schriftlicher Zustimmung des Verkäufers eine Veräußerung, Verpfändung, Sicherungsübereignung, Vermietung und anderweitige, die Sicherung des Verkäufers beeinträchtigende Überlassung oder Veränderung des Kaufgegenstandes zulässig."}, {"h": false, "t": "4. Bei Zugriffen von Dritten, insbesondere bei Pfändung des Kaufgegenstandes oder bei Ausübung des Unternehmerpfandrechts einer Werkstatt, hat der Käufer dem Verkäufer unverzüglich schriftlich Mitteilung zu machen sowie den Dritten unverzüglich auf den Eigentumsvorbehalt des Verkäufers hinzuweisen."}, {"h": false, "t": "5. Wurde der Abschluss einer Vollkasko-Versicherung vereinbart, hat der Käufer diese unverzüglich für die Dauer des Eigentumsvorbehalts mit einer angemessenen Selbstbeteiligung abzuschließen mit der Maßgabe, dass die Rechte aus dem Versicherungsvertrag dem Verkäufer zustehen. Der Käufer ermächtigt den Verkäufer, für sich einen Sicherungsschein über die Fahrzeugvollversicherung zu beantragen und Auskunft über das vorgenannte Versicherungsverhältnis einzuholen. Kommt der Käufer dieser Verpflichtung trotz schriftlicher Mahnung des Verkäufers nicht nach, kann der Verkäufer selbst die Vollkasko-Versicherung auf Kosten des Käufers abschließen, die Versicherungsprämien verauslagen und als Teile der Forderung aus dem Kaufvertrag einziehen."}, {"h": true, "t": "VI. Gewährleistung"}, {"h": false, "t": "Sofern der Käufer kein Verbraucher ist wird der Kaufgegenstand unter Ausschluss jeder Gewährleistung verkauft. Bei Fehlen einer zugesicherten Eigenschaft bleibt ein Anspruch auf Schadenersatz wegen Nichterfüllung unberührt."}, {"h": false, "t": "Ist der Käufer Verbraucher, wird die Gewährleistung für gebrauchte Fahrzeuge auf 12 Monate ab Übergabe verkürzt, wenn dies auf der Rechnung gesondert vereinbart ist. Im Übrigen gelten die gesetzlichen Gewährleistungsrechte."}, {"h": false, "t": "Der Ausschluss und die Verkürzung der Gewährleistung (in diesem Abschnitt und auf der Rechnung) gelten nicht für Ansprüche wegen Vorsatz, grober Fahrlässigkeit, arglistig verschwiegener Mängel, übernommener Garantien sowie wegen Verletzung von Leben, Körper oder Gesundheit."}, {"h": true, "t": "VII. Haftung"}, {"h": false, "t": "1. Der Verkäufer haftet nach Maßgabe der nachfolgenden Bestimmungen für Schäden - gleich aus welchen Rechtsgrund -,wenn er, sein gesetzlicher Vertreter oder sein Erfüllungsgehilfe sie schuldhaft verursacht hat."}, {"h": false, "t": "Bei leichter Fahrlässigkeit haftet er beschränkt: Die Haftung besteht nur, soweit der Schaden Leistungen von Versicherungen übersteigt und Drittschaden nicht im Rahmen des Gesetzes über die Pflichtversicherung für Kraftfahrzeughalter ersetzt wird. Die Haftung beschränkt sich dabei der Höhe nach auf die jeweiligen Mindestversicherungssummen nach dem Gesetz über die Pflichtversicherung für Kraftfahrzeughalter. Nicht ersetzt werden jedoch Wertminderung des Kaufgegenstandes, entgangene Nutzung, insbesondere Mietwagenkosten, entgangener Gewinn, Abschleppkosten und Wageninhalt sowie Ladung."}, {"h": false, "t": "2. Unabhängig von einem Verschulden des Verkäufers bleibt eine etwaige Haftung des Verkäufers nach dem Produkthaftungsgesetz unberührt."}, {"h": false, "t": "3. Der Verkäufer haftet während seines Verzuges auch für den zufälligen Untergang des Kaufgegenstandes. Im Übrigen sind Ansprüche wegen Lieferverzuges in Abschnitt IV abschließend geregelt."}, {"h": false, "t": "4. Ansprüche des Käufers gegen den Verkäufer wegen Fehlens zugesicherter Eigenschaften gemäß Abschnitt VII Satz 2 bleiben unberührt."}, {"h": false, "t": "5. Ausgeschlossen ist die persönliche Haftung der gesetzlichen Vertreter, Erfüllungsgehilfen und Betriebsangehörigen des Verkäufers für von ihnen durch leichte Fahrlässigkeit verursachte Schäden."}, {"h": true, "t": "VIII. Schiedsgutachtverfahren"}, {"h": false, "t": "(Gilt nur für gebrauchte Fahrzeuge mit einem zulässigen Gesamtgewicht von nicht mehr als 2,8t)"}, {"h": false, "t": "1. Soweit der Verkäufer des Gebrauchtwagen-Vertrauenssiegel des Zentralverbandes Deutsches Kraftfahrzeuggewerbe e.V. (ZDK) führt, können die Parteien bei Streitigkeiten aus dem Kaufvertrag - mit Ausnahme über den Kaufpreis - die für den Sitz des Verkäufers zuständige Schiedsstelle für den Gebrauchtwagenhandel anrufen. Die Anrufung muss schriftlich und unverzüglich nach Kenntnis des Streitpunktes, soweit es sich um Garantieansprüche handelt, spätestens acht Tage seit Ablauf der Garantiefrist, in allen anderen Fällen spätestens vor Ablauf von drei Monaten seit Übergabe des Kaufgegenstandes, erfolgen."}, {"h": false, "t": "2. Durch die Entscheidung der Schiedsstelle wird der Rechtsweg nicht ausgeschlossen."}, {"h": false, "t": "3. Durch die Anrufung der Schiedsstelle ist die Verjährung für die Dauer des Verfahrens gehemmt."}, {"h": false, "t": "4. Das Verfahren der Schiedsstelle richtet sich nach deren Geschäfts- und Verfahrensordnung, die den Parteien auf Verlangen von der Schiedsstelle ausgehändigt wird."}, {"h": false, "t": "5. Die Anrufung der Schiedsstelle ist ausgeschlossen, sobald der Rechtsweg beschritten ist."}, {"h": true, "t": "IX. Gerichtsstand"}, {"h": false, "t": "1. Für sämtliche gegenwärtigen und zukünftigen Ansprüche aus der Geschäftsverbindung mit Kaufleuten einschließlich Wechsel- und Scheckforderungen ist ausschließlicher Gerichtsstand der Sitz des Verkäufers."}, {"h": false, "t": "2. Der gleiche Gerichtsstand gilt, wenn der Käufer keinen allgemeinen Gerichtsstand im Inland hat, nach Vertragsschluss seinen Wohnsitz oder gewöhnlichen Aufenthaltsort aus dem Inland verlegt oder sein Wohnsitz oder gewöhnlicher Aufenthaltsort zum Zeitpunkt der Klageerhebung nicht bekannt ist."}];
 const ICONS = ["data:image/png;base64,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","data:image/png;base64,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","data:image/png;base64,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","data:image/png;base64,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"];
 </script>
 <script>
@@ -32040,7 +32188,7 @@ const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?
 let S = Object.assign({}, RS.DEFAULT_SETTINGS, LS.get('rs_settings', {}));
 S.firma = Object.assign({}, RS.DEFAULT_SETTINGS.firma, S.firma || {});
 let ARCHIV = LS.get('rs_archiv', []);
-let PROFORMAS = LS.get('rs_proformas', []);   // offene Proformas, getrennt vom Archiv: keine Nummer, kein Umsatz, nicht beim Steuerberater
+let BESTELLUNGEN = [];   // offene Bestellungen, getrennt vom Archiv: keine Nummer, kein Umsatz, nicht beim Steuerberater
 let inv = null;          // aktuelle Rechnung
 let editingId = null;    // id wenn aus Archiv geöffnet
 
@@ -32086,7 +32234,7 @@ function toast(t, ms = 3500) { const e = $('toast'); e.textContent = t; e.classL
 
 /* ---------- Nummer + Datum ---------- */
 function nextNr(datum, art) {
-  if (art === 'proforma') return '';   // eine Proforma verbraucht keine Rechnungsnummer
+  if (art === 'bestellung') return '';   // eine Bestellung verbraucht keine Rechnungsnummer
   const y = Number((datum || RS.todayISO()).slice(0, 4)), yy = String(y).slice(2);
   let max = 0;
   for (const a of ARCHIV) { const m = String(a.nr).match(/^(\d+)-(\d{2})$/); if (m && m[2] === yy) max = Math.max(max, Number(m[1])); }
@@ -32113,8 +32261,8 @@ const FIELDS = { nr: 'nr', datum: 'datum', lieferdatum: 'lieferdatum', zahlart: 
   ka_betrag: 'kaution.betrag', ka_frist: 'kaution.fristTage', sprache: 'sprache', provision: 'provision',
   vk_name: 'verkaeufer.name', vk_strasse: 'verkaeufer.strasse', vk_plzort: 'verkaeufer.plzort', vk_ausweis: 'verkaeufer.ausweis', vk_tel: 'verkaeufer.tel',
   pk_kennzeichen: 'pkv.kennzeichen', pk_hu: 'pkv.hu', pk_zb2: 'pkv.zb2', pk_schluessel: 'pkv.schluessel', pk_uebergabe: 'pkv.uebergabe', pk_unfall: 'pkv.unfall', pk_ort: 'pkv.ort' };
-const BELEG = { rechnung: 'Rechnung', proforma: 'Proforma', vermittlung: 'Vermittlung', provision: 'Provision Eigentümer', pkv: 'Privatkaufvertrag' };
-function norm(o) { o.belegart = o.belegart || 'rechnung'; o.verkaeufer = o.verkaeufer || {}; o.pkv = o.pkv || {}; if (o.provision == null) o.provision = ''; return o; }
+const BELEG = { rechnung: 'Rechnung', bestellung: 'Bestellung', vermittlung: 'Vermittlung', provision: 'Provision Eigentümer', pkv: 'Privatkaufvertrag' };
+function norm(o) { o.belegart = o.belegart || 'rechnung'; o.verkaeufer = o.verkaeufer || {}; o.pkv = o.pkv || {}; if (o.provision == null) o.provision = ''; if (o.belegart === 'bestellung') o.bst = { abschluss: 'vorort', maengel: '', rueck: '', ...(o.bst || {}) }; return o; }
 const getP = (o, p) => p.split('.').reduce((a, k) => a && a[k], o);
 const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
 
@@ -32122,24 +32270,36 @@ function fill() {
   norm(inv);
   for (const [id, p] of Object.entries(FIELDS)) $(id).value = getP(inv, p) ?? '';
   $('hinweisUnfall').checked = !!inv.hinweisUnfall;
+  for (const k of ['maengel', 'rueck']) $('bst_' + k).value = (inv.bst || {})[k] || '';
   $('ka_an').checked = !!inv.kaution.an;
   if (!inv.sprache) $('sprache').value = 'de';
   $('grundBox').style.display = inv.storno && inv.storno.art === 'gutschrift' ? '' : 'none';
   $('gs_grund').value = inv.storno ? (inv.storno.grund || '') : '';
   renderExtras(); renderToggles(); renderKunden();
   $('editinfo').innerHTML = inv.storno && inv.storno.art === 'gutschrift' ? `<b>Gutschrift zu Rechnung ${esc(inv.storno.zuNr)}.</b> Trag den Betrag bei „Verkaufspreis“ als positive Zahl ein, er wird als Minus gedruckt.`
-    : inv.belegart === 'proforma' ? PF_INFO
+    : inv.belegart === 'bestellung' ? PF_INFO
     : editingId ? 'Du bearbeitest eine gespeicherte Rechnung. Beim Speichern werden ihre Dateien überschrieben.' : '';
 }
 function renderToggles() {
   document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.t === inv.typ));
   document.querySelectorAll('#kundentyp button').forEach(b => b.classList.toggle('on', b.dataset.k === inv.kundentyp));
   document.querySelectorAll('#preismodus button').forEach(b => b.classList.toggle('on', b.dataset.p === inv.preisModus));
-  const T = RS.TYPES[inv.typ], b = inv.belegart || 'rechnung', V = b === 'vermittlung', P = b === 'pkv', E = b === 'provision', PF = b === 'proforma';
+  const T = RS.TYPES[inv.typ], b = inv.belegart || 'rechnung', V = b === 'vermittlung', P = b === 'pkv', E = b === 'provision', PF = b === 'bestellung';
   document.querySelectorAll('#belegart button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
   const sh = (id, on) => { $(id).style.display = on ? '' : 'none'; };
   sh('typeCard', !P && !E); sh('vkCard', V || P); sh('provBox', V); sh('pkvBox', P); sh('texteCard', !P); sh('spracheRow', !P);
   sh('extras', !P); sh('addExtra', !P); sh('unfallChk', !P && !E);
+  sh('bstCard', PF);
+  if (PF) {
+    norm(inv);
+    const priv = inv.kundentyp !== 'gewerbe', onl = inv.bst.abschluss === 'online';
+    document.querySelectorAll('#bstWo button').forEach(x => x.classList.toggle('on', x.dataset.w === inv.bst.abschluss));
+    sh('bstRueckBox', priv && onl);
+    $('bstInfo').textContent = !priv ? 'Firma: kein Widerrufsrecht. Die Gewährleistung ist ausgeschlossen.'
+      : onl ? 'Privatkunde online: Die Widerrufsbelehrung mit Formular kommt automatisch dazu. Schick ihm das ganze PDF, bevor er unterschreibt.'
+      : 'Privatkunde vor Ort: normalerweise kein Widerrufsrecht. Hat er schon online fest zugesagt oder bezahlt, wähle „Online“. Er unterschreibt auch die Seite mit Mängeln und Gewährleistung.';
+  }
+  $('anzLab').textContent = PF ? 'Anzahlung vereinbart (€)' : 'Anzahlung erhalten (€)';
   sh('finRow', !E); sh('ausstRow', !E); sh('ustidBox', !E);
   $('kundeH').textContent = E ? 'Eigentümer des Fahrzeugs (Rechnungsempfänger)' : 'Käufer';
   const vOpt = $('zahlart').querySelector('option[value=verrechnet]'); vOpt.hidden = !E; vOpt.disabled = !E;
@@ -32149,7 +32309,7 @@ function renderToggles() {
   $('druckBtn').textContent = P ? '🖨 Vertrag drucken' : '🖨 Drucken';
   $('druckBtn').classList.toggle('pri', P);
   $('neuBtn').textContent = P ? 'Formular leeren' : 'Neue leere Rechnung';
-  $('belegH').textContent = P ? 'Privatkaufvertrag' : V ? 'Vermittlungsrechnung' : E ? 'Provisionsrechnung an den Eigentümer' : PF ? 'Proforma, keine Rechnung' : 'Rechnung';
+  $('belegH').textContent = P ? 'Privatkaufvertrag' : V ? 'Vermittlungsrechnung' : E ? 'Provisionsrechnung an den Eigentümer' : PF ? 'Verbindliche Bestellung' : 'Rechnung';
   $('nrLab').textContent = P ? 'Vertrags-Nr. (nur intern)' : 'Rechnungs-Nr.';
   $('datumLab').textContent = P || PF ? 'Datum' : 'Rechnungsdatum';
   $('lieferLab').textContent = P ? 'Übergabe am' : E ? 'Leistungsdatum (Verkauf)' : 'Lieferdatum';
@@ -32159,37 +32319,38 @@ function renderToggles() {
   $('belegInfo').textContent = V ? 'Rechnung an den Käufer im Namen des privaten Eigentümers. Nur der Kaufpreis, ohne MwSt. Deine Provision rechnest du getrennt mit dem Eigentümer ab.'
     : E ? 'Rechnung an den Eigentümer über deine Provisionspauschale für die Vermittlung. Name, Anschrift, Marke, Modell und Betrag reichen. Auf die Provision kommen 19 % MwSt.'
     : P ? 'Kaufvertrag zwischen zwei Privatpersonen, ohne Firmenkopf und ohne Nummer. Wird nur gedruckt und nirgends gespeichert.'
-    : PF ? 'Für Kunden, die kaufen wollen, aber noch nicht bezahlt haben. Ohne Rechnungsnummer und ohne ausgewiesene MwSt. Nach der Zahlung machst du daraus mit einem Klick die Rechnung.' : '';
+    : PF ? 'Der Kunde unterschreibt und ist gebunden. Ohne Rechnungsnummer und ohne ausgewiesene MwSt. Nach der Zahlung machst du daraus mit einem Klick die Rechnung.' : '';
   const provUst = V && RS.calc(inv, S).provMode === 'ust';
   $('preismodusBox').style.visibility = (E || (V ? provUst : !P && T.mode === 'regel')) ? 'visible' : 'hidden';
   document.querySelectorAll('#preismodus button').forEach(x => { x.textContent = x.dataset.p === 'brutto' ? (V || E ? 'Provision ist Brutto (inkl. MwSt)' : 'Preis ist Brutto (inkl. MwSt)') : (V || E ? 'Provision ist Netto' : 'Preis ist Netto'); });
   if (V) { const pm = RS.calc(inv, S).provMode; $('provInfo').textContent = pm === 'none' ? 'Keine Provision auf dieser Rechnung, nur Kaufpreis ohne MwSt.' : pm === 'rc' ? 'Provision ohne MwSt (Reverse Charge, Händler in der EU).' : pm === 'nst' ? 'Provision ohne MwSt (Firma im Drittland, nicht steuerbar).' : 'Auf die Provision kommen 19 % MwSt.'; }
   $('kautionCard').style.display = !V && !P && !E && (T.mode === 'igl' || T.mode === 'ausfuhr') ? '' : 'none';
 }
-// Bei der Proforma ist noch nichts bezahlt, darum heißen die Zahlungsarten dort anders
+// Bei der Bestellung ist noch nichts bezahlt, darum heißen die Zahlungsarten dort anders
 function zahlartTexte(PF) {
   const t = PF ? { ueberweisung: 'Überweisung vor der Übergabe', bar: 'Bar bei Übergabe', karte: 'Mit Karte bei Übergabe' } : { ueberweisung: 'Überweisung, sofort fällig', bar: 'Bar erhalten', karte: 'Mit Karte bezahlt (EC / Kreditkarte)' };
   for (const [k, v] of Object.entries(t)) $('zahlart').querySelector(`option[value=${k}]`).textContent = v;
   const o = $('zahlart').querySelector('option[value=bezahlt]'); o.hidden = o.disabled = PF;
 }
-const PF_INFO = 'Eine Proforma bekommt keine Rechnungsnummer. Die Nummer gibt es erst mit der Rechnung.';
-const PF_TEXTE = ['intro', 'steuer', 'kaution', 'zahlung'];   // lauten auf Proforma und Rechnung verschieden
+const PF_INFO = 'Eine Bestellung bekommt keine Rechnungsnummer. Die Nummer gibt es erst mit der Rechnung.';
+const PF_TEXTE = ['intro', 'steuer', 'kaution', 'zahlung'];   // lauten auf Bestellung und Rechnung verschieden
 function onBeleg(b) {
   if (inv.belegart === b) return;
-  const von = inv.belegart, pfWechsel = [von, b].includes('proforma') && [von, b].includes('rechnung');
+  const von = inv.belegart, pfWechsel = [von, b].includes('bestellung') && [von, b].includes('rechnung');
   if (pfWechsel) { for (const k of PF_TEXTE) if (inv.texte) delete inv.texte[k]; }   // eigene Gewährleistungs-Texte usw. bleiben
   else if (inv.texte && Object.keys(inv.texte).length) inv.texte = {};
   inv.belegart = b;
-  if (b === 'proforma') {
-    // aus einer gespeicherten Rechnung heraus: neue Proforma, die Rechnung bleibt unverändert im Archiv
+  if (b === 'bestellung') {
+    norm(inv); inv.bst = { abschluss: inv.bst.abschluss, maengel: inv.bst.maengel, rueck: inv.bst.rueck };
+    // aus einer gespeicherten Rechnung heraus: neue Bestellung, die Rechnung bleibt unverändert im Archiv
     if (editingId) { inv.datum = $('datum').value = RS.todayISO(); inv.datumAuto = true; }
     if (editingId || ARCHIV.some(a => a.pfId && a.pfId === inv.pfId)) delete inv.pfId;
     editingId = null; delete inv.nrAuto; delete inv.storno; delete inv.kopieVon; inv.nr = $('nr').value = '';
     $('grundBox').style.display = 'none';
     if (!['ueberweisung', 'bar', 'karte'].includes(inv.zahlart)) { inv.zahlart = 'ueberweisung'; $('zahlart').value = 'ueberweisung'; }
   }
-  if (pfWechsel) $('editinfo').textContent = b === 'proforma' ? PF_INFO : '';
-  if (b !== 'rechnung' && b !== 'proforma') { inv.kaution.an = false; $('ka_an').checked = false; }
+  if (pfWechsel) $('editinfo').textContent = b === 'bestellung' ? PF_INFO : '';
+  if (b !== 'rechnung' && b !== 'bestellung') { inv.kaution.an = false; $('ka_an').checked = false; }
   if (b === 'provision' || von === 'provision') {   // Betrag bedeutet etwas anderes (Provision statt Fahrzeugpreis)
     inv.fz.preis = ''; inv.extras = []; $('fz_preis').value = ''; renderExtras();
     if (b === 'provision') {
@@ -32227,7 +32388,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 function autoKaution() {
   const T = RS.TYPES[inv.typ];
-  if (inv.belegart && inv.belegart !== 'rechnung' && inv.belegart !== 'proforma') return;
+  if (inv.belegart && inv.belegart !== 'rechnung' && inv.belegart !== 'bestellung') return;
   if (!(T.mode === 'igl' || T.mode === 'ausfuhr')) return;
   if (!inv.kaution.manuell) {
     const m = RS.calc({ ...inv, belegart: 'rechnung', kaution: { an: false } }, S);
@@ -32247,19 +32408,19 @@ function autoKaution() {
 function belegInhalt(o) {
   const x = norm(JSON.parse(JSON.stringify(o))), k = x.kaution || {};
   return JSON.stringify([x.nr, x.datum, x.lieferdatum, x.typ, x.kundentyp, x.preisModus, x.kunde, x.fz, x.extras || [], k.an ? [k.betrag, String(k.fristTage)] : 0, x.zahlart, x.anzahlung || '',
-    !!x.hinweisUnfall, x.bemerkung || '', x.sprache || 'de', x.belegart, x.provision, x.verkaeufer, x.texte || {}, x.storno || null]);
+    !!x.hinweisUnfall, x.bemerkung || '', x.sprache || 'de', x.belegart, x.provision, x.verkaeufer, x.texte || {}, x.storno || null, x.belegart === 'bestellung' ? [x.bst.abschluss, x.bst.maengel, x.bst.rueck] : 0]);
 }
-const offenerBeleg = () => inv.belegart === 'proforma' ? PROFORMAS.find(p => p.id === inv.pfId) || null : (editingId && ARCHIV.find(a => a.id === editingId)) || null;
+const offenerBeleg = () => inv.belegart === 'bestellung' ? BESTELLUNGEN.find(p => p.id === inv.pfId) || null : (editingId && ARCHIV.find(a => a.id === editingId)) || null;
 const istGespeichert = () => { const a = offenerBeleg(); return !!a && belegInhalt(a) === belegInhalt(inv); };
 const istLeer = o => ![o.kunde.name, o.kunde.firma, o.fz.marke, o.fz.modell, o.fz.fin, o.fz.preis].some(v => String(v || '').trim());
 function renderSavedBar() {
   renderKopieInfo();
-  const a = inv && offenerBeleg(), ok = !!a && istGespeichert(), PF = !!inv && inv.belegart === 'proforma';
-  $('save').textContent = a ? 'Änderungen speichern' : PF ? 'Proforma speichern (PDF)' : 'Speichern (Word + PDF)';
+  const a = inv && offenerBeleg(), ok = !!a && istGespeichert(), PF = !!inv && inv.belegart === 'bestellung';
+  $('save').textContent = a ? 'Änderungen speichern' : PF ? 'Bestellung speichern (PDF)' : 'Speichern (Word + PDF)';
   $('save').classList.toggle('pri', !ok);
   if (!a) {
-    const vonPf = !PF && inv && inv.pfId && PROFORMAS.find(p => p.id === inv.pfId);
-    $('savedBar').innerHTML = vonPf ? `<div class="warn" style="background:#dbeafe;border-color:#93c5fd;color:#1e3a8a">Rechnung aus der Proforma vom ${RS.dateShort(vonPf.datum)} (${esc(vonPf.kunde.firma || vonPf.kunde.name)}). Beim Speichern verschwindet die Proforma aus der Liste.</div>` : '';
+    const vonPf = !PF && inv && inv.pfId && BESTELLUNGEN.find(p => p.id === inv.pfId);
+    $('savedBar').innerHTML = vonPf ? `<div class="warn" style="background:#dbeafe;border-color:#93c5fd;color:#1e3a8a">Rechnung aus der Bestellung vom ${RS.dateShort(vonPf.datum)} (${esc(vonPf.kunde.firma || vonPf.kunde.name)}). Beim Speichern verschwindet die Bestellung aus der Liste.</div>` : '';
     return;
   }
   if (PF) return renderPfBar(a, ok);
@@ -32383,7 +32544,7 @@ async function readJSON(dir, name) { try { const fh = await dir.getFileHandle(na
 async function writeJSON(dir, name, obj) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(JSON.stringify(obj, null, 1)); await w.close(); }
 async function dataDirs() {
   const d = await dirHandle.getDirectoryHandle('Daten', { create: true });
-  return { d, r: await d.getDirectoryHandle('Rechnungen', { create: true }), p: await d.getDirectoryHandle('Proformas', { create: true }) };
+  return { d, r: await d.getDirectoryHandle('Rechnungen', { create: true }), p: await d.getDirectoryHandle('Bestellungen', { create: true }) };
 }
 // Sortierung nach Rechnungsnummer (Jahr, dann laufende Nr.), neueste oben. „168-26“ und „101-2024“ werden beide erkannt.
 function nrKey(a) {
@@ -32393,6 +32554,21 @@ function nrKey(a) {
 }
 const sortArchiv = l => l.sort((a, b) => { const [ya, na] = nrKey(a), [yb, nb] = nrKey(b); return yb - ya || nb - na || (b.datum || '').localeCompare(a.datum || ''); });
 // Liest Einstellungen + alle Rechnungen (je eine Datei pro Rechnung, damit sich PCs nicht gegenseitig überschreiben)
+// Die Proforma gab es nur in einer Version (31.12.2026). Gespeicherte werden zu Bestellungen, nichts geht verloren; das alte PDF bleibt im Ordner Proforma.
+function ausProforma(x) {
+  x.belegart = 'bestellung'; x.pfAlt = true; delete x.versendet; delete x.aufgaben;
+  for (const k of PF_TEXTE) if (x.texte) delete x.texte[k];
+  return norm(x);
+}
+async function alteProformas(d, p, liste) {
+  let alt; try { alt = await d.getDirectoryHandle('Proformas'); } catch { return; }
+  const namen = []; for await (const [n, h] of alt.entries()) if (h.kind === 'file' && n.endsWith('.json')) namen.push(n);
+  for (const n of namen) {
+    const x = await readJSON(alt, n); if (!x) continue;
+    if (!liste.some(a => a.id === x.id)) { ausProforma(x); await writeJSON(p, x.id + '.json', x); liste.push(x); }
+    await alt.removeEntry(n);
+  }
+}
 async function connectShared() {
   const { d, r, p } = await dataDirs();
   const st = await readJSON(d, 'einstellungen.json');
@@ -32413,11 +32589,12 @@ async function connectShared() {
   for (const a of local) if (!ids.has(a.id)) { await writeJSON(r, a.id + '.json', a); list.push(a); }
   if (local.length) LS.set('rs_archiv', []);
   ARCHIV = sortArchiv([...list, ...ARCHIV.filter(a => a.demo)]);
-  const pfIds = new Set(pfs.map(a => a.id)), pfLokal = LS.get('rs_proformas', []);
+  const pfIds = new Set(pfs.map(a => a.id)), pfLokal = LS.get('rs_bestellungen', []);
   for (const a of pfLokal) if (!pfIds.has(a.id)) { await writeJSON(p, a.id + '.json', a); pfs.push(a); }
-  if (pfLokal.length) LS.set('rs_proformas', []);
+  if (pfLokal.length) LS.set('rs_bestellungen', []);
+  await alteProformas(d, p, pfs);
   // schon in eine Rechnung umgewandelt (z. B. Löschen wurde unterbrochen oder ein anderer PC war schneller): nicht mehr als offen zeigen
-  PROFORMAS = pfs.filter(x => !ARCHIV.some(a => a.pfId === x.id));
+  BESTELLUNGEN = pfs.filter(x => !ARCHIV.some(a => a.pfId === x.id));
   shared = true;
   setFolderInfo();
 }
@@ -32432,7 +32609,7 @@ async function autoSicherung(force) {
     namen.sort();
     const heute = RS.todayISO(), letzte = namen.length ? namen[namen.length - 1].slice(10, 20) : null;
     if (!force && letzte && RS.addDays(letzte, 7) > heute) return;
-    await writeJSON(sd, `Sicherung ${heute}.json`, { erstellt: new Date().toISOString(), settings: S, archiv: ARCHIV.filter(a => !a.demo), proformas: PROFORMAS });
+    await writeJSON(sd, `Sicherung ${heute}.json`, { erstellt: new Date().toISOString(), settings: S, archiv: ARCHIV.filter(a => !a.demo), bestellungen: BESTELLUNGEN });
     if (!namen.includes(`Sicherung ${heute}.json`)) namen.push(`Sicherung ${heute}.json`);
     namen.sort();
     for (const n of namen.slice(0, Math.max(0, namen.length - 12))) { try { await sd.removeEntry(n); } catch { /* egal */ } }   // die letzten 12 Wochen behalten
@@ -32442,7 +32619,7 @@ async function autoSicherung(force) {
 }
 function afterSharedLoad() {
   autoSicherung();
-  renderTodoBadges(); renderProformas();
+  renderTodoBadges(); renderBestellungen();
   if (inv) renderSavedBar();
   if (inv && !editingId && inv.nrAuto !== false) { inv.nr = nextNr(inv.datum, inv.belegart); $('nr').value = inv.nr; changed(true); }
   if ($('v-archiv').classList.contains('on')) renderArchiv();
@@ -32450,7 +32627,7 @@ function afterSharedLoad() {
 }
 async function storeInv(rec) {
   if (rec.demo) return;   // Beispielbelege werden nirgends gespeichert
-  if (rec.belegart === 'proforma') return storePf(rec);
+  if (rec.belegart === 'bestellung') return storePf(rec);
   if (shared) { const { r } = await dataDirs(); await writeJSON(r, rec.id + '.json', rec); }
   else LS.set('rs_archiv', ARCHIV.filter(a => !a.demo));
 }
@@ -32556,42 +32733,47 @@ async function saveFiles(files, year) {
 }
 const report = r => { if (r.fallback) showResult(r.files, r.where); else toast(`${r.n} Datei(en) gespeichert ${r.where}.`, 5000); };
 
-/* ---------- Proforma ---------- */
+/* ---------- Bestellung ---------- */
 async function storePf(rec) {
-  const i = PROFORMAS.findIndex(x => x.id === rec.id); if (i >= 0) PROFORMAS[i] = rec; else PROFORMAS.push(rec);
-  if (shared) await writeJSON((await dataDirs()).p, rec.id + '.json', rec); else LS.set('rs_proformas', PROFORMAS);
+  const i = BESTELLUNGEN.findIndex(x => x.id === rec.id); if (i >= 0) BESTELLUNGEN[i] = rec; else BESTELLUNGEN.push(rec);
+  if (shared) await writeJSON((await dataDirs()).p, rec.id + '.json', rec); else LS.set('rs_bestellungen', BESTELLUNGEN);
 }
 async function pfEintragWeg(id) {
   if (shared) { try { await (await dataDirs()).p.removeEntry(id + '.json'); } catch (e) { if (e.name !== 'NotFoundError') throw e; } }
-  PROFORMAS = PROFORMAS.filter(x => x.id !== id);
-  if (!shared) LS.set('rs_proformas', PROFORMAS);
+  BESTELLUNGEN = BESTELLUNGEN.filter(x => x.id !== id);
+  if (!shared) LS.set('rs_bestellungen', BESTELLUNGEN);
 }
 async function pfDateiWeg(rec) {
   if (!shared) return;
-  try { await (await dirHandle.getDirectoryHandle('Proforma')).removeEntry(dateiBase(rec) + '.pdf'); } catch { /* gibt es nicht (mehr) */ }
+  try { await (await dirHandle.getDirectoryHandle(rec.pfAlt ? 'Proforma' : 'Bestellungen')).removeEntry(dateiBase(rec) + '.pdf'); } catch { /* gibt es nicht (mehr) */ }
 }
-async function saveProforma() {
+async function saveBestellung() {
   const m = RS.calc(inv, S), hard = m.warn.filter(w => /fehlt\.|nicht zum Land/.test(w));
   if (hard.length && !(await ask('Trotzdem speichern?\n\n' + hard.join('\n')))) return;
   $('save').disabled = true; $('save').textContent = 'Speichere …';
   try {
     if (dirHandle && await ensurePerm()) await connectShared();
     const schon = inv.pfId && ARCHIV.find(a => a.pfId === inv.pfId);
-    if (schon) { await ask(`Aus dieser Proforma gibt es schon die Rechnung ${schon.nr}. Sie wird nicht noch einmal gespeichert.`); return; }
+    if (schon) { await ask(`Aus dieser Bestellung gibt es schon die Rechnung ${schon.nr}. Sie wird nicht noch einmal gespeichert.`); return; }
     const alt = offenerBeleg(), rec = JSON.parse(JSON.stringify(inv));
     for (const k of ['nrAuto', '_kautionTouched', 'kopieVon', 'storno', 'storniertDurch', 'importiert', 'nachweise', 'aufgaben', 'versendet']) delete rec[k];
+    norm(rec);
     Object.assign(rec, { id: inv.pfId || 'p' + newId(), nr: '', gespeichert: new Date().toISOString(), summe: m.brutto });
     rec.pfId = rec.id;
     if (alt) {
       for (const k of ['aufgaben', 'versendet']) if (alt[k]) rec[k] = JSON.parse(JSON.stringify(alt[k]));
       if (belegInhalt(alt) !== belegInhalt(rec)) { if (rec.aufgaben) delete rec.aufgaben.druck; if (rec.versendet) rec.versendet.veraltet = true; }
     }
-    const r = await saveFiles([['Proforma', dateiBase(rec) + '.pdf', await pdfBlob(RS.buildInvoicePdf(m, S, ICONS, AGB))]]);
-    await storePf(rec);
-    if (alt && dateiBase(alt) !== dateiBase(rec)) await pfDateiWeg(alt);
+    if (alt && rec.bst.unterschrieben && belegInhalt(alt) !== belegInhalt(rec)) {
+      if (!(await ask('Der Kunde hat diese Bestellung schon unterschrieben.\n\nWenn du sie änderst, muss er die neue Fassung noch einmal unterschreiben. Trotzdem ändern?'))) return;
+      for (const k of ['unterschrieben', 'bestaetigt', 'abgesprungen']) delete rec.bst[k];
+    }
+    const r = await saveFiles([['Bestellungen', dateiBase(rec) + '.pdf', await pdfBlob(RS.buildInvoicePdf(m, S, ICONS, AGB))]]);
+    delete rec.pfAlt; await storePf(rec);
+    if (alt && dateiBase(alt) !== dateiBase(rec) && !alt.pfAlt) await pfDateiWeg(alt);
     inv = JSON.parse(JSON.stringify(rec)); editingId = null; inv.datumAuto = false; inv.kaution.manuell = true;
-    fill(); changed(); renderProformas(); autoSicherung();
-    if (r.fallback) showResult(r.files, r.where); else toast(`Proforma gespeichert ${r.where}.`, 5000);
+    fill(); changed(); renderBestellungen(); autoSicherung();
+    if (r.fallback) showResult(r.files, r.where); else toast(`Bestellung gespeichert ${r.where}.`, 5000);
   } catch (e) { console.error(e); await ask('Speichern hat nicht geklappt:\n' + (e && e.message || e)); }
   finally { $('save').disabled = false; renderSavedBar(); }
 }
@@ -32601,11 +32783,48 @@ async function openPf(p) {
   inv = JSON.parse(JSON.stringify(p)); editingId = null; inv.datumAuto = false; inv.kaution.manuell = true;
   show('neu'); fill(); changed(); window.scrollTo(0, 0);
 }
+const pfWer = p => `${p.kunde.firma || p.kunde.name || 'ohne Namen'} (${[p.fz.marke, p.fz.modell].filter(Boolean).join(' ')})`;
 async function pfLoeschen(p) {
-  if (!(await ask(`Proforma für ${p.kunde.firma || p.kunde.name || 'ohne Namen'} (${[p.fz.marke, p.fz.modell].filter(Boolean).join(' ')}) löschen?\n\nEs geht keine Rechnungsnummer verloren, und ein Storno ist nicht nötig.`))) return;
-  try { await pfEintragWeg(p.id); await pfDateiWeg(p); } catch (e) { await ask('Löschen hat nicht geklappt:\n' + e.message); return; }
+  const b = p.bst || {};
+  if (b.unterschrieben) {   // unterschriebene Bestellung ist ein Beleg: Eintrag weg, PDF bleibt
+    if (!(await ask(`Bestellung von ${pfWer(p)} aus der Liste entfernen?\n\nDer Kunde hat sie schon unterschrieben. Heb die unterschriebene Fassung auf. Das PDF im Ordner Bestellungen bleibt liegen.`))) return;
+  } else if (!(await ask(`Bestellung von ${pfWer(p)} löschen?\n\nEs geht keine Rechnungsnummer verloren, und ein Storno ist nicht nötig.`))) return;
+  try { await pfEintragWeg(p.id); if (!b.unterschrieben) await pfDateiWeg(p); } catch (e) { await ask('Löschen hat nicht geklappt:\n' + e.message); return; }
   if (inv.pfId === p.id && !editingId) newInvoice();
-  renderProformas(); toast('Proforma gelöscht.');
+  renderBestellungen(); toast('Bestellung entfernt.');
+}
+/* Stand der Bestellung: verschickt > unterschrieben > bestätigt (dann gilt der Kaufvertrag) */
+const bestFrist = p => RS.addDays(p.bst.unterschrieben, 10);
+async function pfStand(p, neu) {
+  Object.assign(p.bst, neu); await storePf(p);
+  if (inv.pfId === p.id && inv.belegart === 'bestellung') inv.bst = { ...inv.bst, ...neu };
+  renderBestellungen(); renderSavedBar();
+}
+async function pfUnterschrieben(p) {
+  if (p.bst.abschluss === 'online') { await pfStand(p, { unterschrieben: RS.todayISO() }); bestaetigen(p); return; }
+  if (await ask('Habt ihr beide unterschrieben, der Kunde und du?\n\nMit deiner Unterschrift gilt der Kaufvertrag.' + (p.kundentyp === 'gewerbe' ? '' : '\n\nDer Kunde muss auch die Seite mit den Mängeln und der Gewährleistung unterschrieben haben.'))) await pfStand(p, { unterschrieben: RS.todayISO(), bestaetigt: RS.todayISO() });
+}
+function bestaetigungsText(p) {
+  const F = S.firma;
+  return `${p.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\nwir bestätigen hiermit Ihre Bestellung vom ${RS.dateShort(p.datum)} über das Fahrzeug ${[p.fz.marke, p.fz.modell].filter(Boolean).join(' ')}${p.fz.fin ? ' (FIN ' + p.fz.fin + ')' : ''} zum Gesamtpreis von ${RS.eur(p.summe || 0)}. Damit ist der Kaufvertrag geschlossen.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}`;
+}
+let beRec = null;
+function bestaetigen(p) {
+  beRec = p;
+  $('beInfo').textContent = `Der Kaufvertrag gilt erst, wenn du bestätigst. Mach das bis spätestens ${RS.dateShort(bestFrist(p))}, danach ist der Kunde nicht mehr gebunden.`;
+  $('beText').value = bestaetigungsText(p); $('beModal').classList.add('on');
+}
+$('beNo').onclick = () => $('beModal').classList.remove('on');
+$('beMail').onclick = async () => { $('beModal').classList.remove('on'); const t = $('beText').value; await mailDialog(beRec, true); $('mlBody').value = t; };
+$('beKopie').onclick = async () => { try { await navigator.clipboard.writeText($('beText').value); toast('Kopiert. Schick den Text in WhatsApp an den Kunden und drück dann „Ist bestätigt“.', 7000); } catch (e) { toast('Kopieren nicht möglich, bitte den Text markieren und kopieren.', 6000); } };
+$('beOk').onclick = async () => { $('beModal').classList.remove('on'); await pfStand(beRec, { bestaetigt: RS.todayISO() }); toast('Bestellung ist bestätigt.'); };
+async function pfAbgesprungen(p) {
+  const m = RS.calc(p, S), anz = RS.cents(p.anzahlung);
+  const t = [`${pfWer(p)} will das Auto nicht mehr?`,
+    `Du kannst ${RS.eur(m.schaden)} Schadensersatz verlangen (10 % des Kaufpreises), mit Nachweis auch mehr.${anz ? ' Ist die Anzahlung von ' + RS.eur(anz) + ' eingegangen, kannst du sie damit verrechnen.' : ''}`,
+    `Wichtig: Setz dem Kunden vorher schriftlich eine Frist zur Abholung und Zahlung, am besten zwei Wochen (bis ${RS.dateShort(RS.addDays(RS.todayISO(), 14))}). Verkauf das Auto vorher nicht weiter, sonst kannst du den Anspruch verlieren.`];
+  if (m.widerruf) t.push('Privatkunde online: Bis 14 Tage nach Erhalt des Autos kann er widerrufen. Dann gibt es keinen Schadensersatz, und die Anzahlung muss zurück.');
+  if (await ask(t.join('\n\n') + '\n\nAls „abgesprungen“ markieren?')) await pfStand(p, { abgesprungen: RS.todayISO() });
 }
 let pfmRec = null;
 function pfmHinweis() {
@@ -32619,11 +32838,12 @@ function pfmHinweis() {
 $('pfmDatum').oninput = $('pfmZahl').onchange = pfmHinweis;
 $('pfmNo').onclick = () => { $('pfModal').classList.remove('on'); pfmRec = null; };
 async function pfZuRechnung(p) {
-  if (inv.pfId === p.id && inv.belegart === 'proforma' && !istGespeichert()) { toast('Bitte zuerst die Änderungen an der Proforma speichern.', 5000); return; }
+  if (inv.pfId === p.id && inv.belegart === 'bestellung' && !istGespeichert()) { toast('Bitte zuerst die Änderungen an der Bestellung speichern.', 5000); return; }
   if (inv.pfId !== p.id && !(await verwerfenOk())) return;
   pfmRec = p;
   $('pfmSub').textContent = `${p.kunde.firma || p.kunde.name} · ${[p.fz.marke, p.fz.modell].filter(Boolean).join(' ')} · ${RS.eur(p.summe || 0)}. Die Rechnung bekommt die nächste freie Nummer und das heutige Datum.`;
   $('pfmZahl').value = ['bar', 'karte'].includes(p.zahlart) ? p.zahlart : 'bezahlt';
+  const az = RS.cents(p.anzahlung); $('pfmAnzBox').style.display = az ? '' : 'none'; $('pfmAnz').checked = !!az; $('pfmAnzT').textContent = `Anzahlung von ${RS.eur(az)} ist eingegangen und wird auf der Rechnung abgezogen`;
   $('pfmDatum').value = RS.todayISO(); pfmHinweis();
   $('pfModal').classList.add('on');
 }
@@ -32634,36 +32854,54 @@ $('pfmYes').onclick = async () => {
   const r = JSON.parse(JSON.stringify(p)), d = RS.todayISO();
   for (const k of ['aufgaben', 'versendet', 'gespeichert', 'summe', 'nrAuto']) delete r[k];
   for (const k of PF_TEXTE) if (r.texte) delete r.texte[k];
+  const bst = r.bst || {}, mg = String(bst.maengel || '').trim(); delete r.bst; delete r.pfAlt;
+  if (!$('pfmAnz').checked) r.anzahlung = '';
+  r.bemerkung = [r.bemerkung, `Gemäß Bestellung vom ${RS.dateShort(p.datum)}.${mg ? ' Bekannte Mängel und Unfallschäden: ' + mg : ''}`].filter(Boolean).join('\n');
   Object.assign(r, { id: null, belegart: 'rechnung', nr: nextNr(d), datum: d, lieferdatum: tag, datumAuto: true, zahlart: $('pfmZahl').value, nachweise: [] });
   inv = r; editingId = null; inv.kaution.manuell = true;
   show('neu'); fill(); changed(); window.scrollTo(0, 0);
   await onSave();
 };
+function pfPille(p) {
+  const b = p.bst || {};
+  if (b.abgesprungen) return `<span class="pill p-late">abgesprungen ${RS.dateShort(b.abgesprungen)}</span>`;
+  if (b.bestaetigt) return `<span class="pill p-ok">verbindlich seit ${RS.dateShort(b.bestaetigt)}</span>`;
+  if (b.unterschrieben) { const f = bestFrist(p); return `<span class="pill ${f < RS.todayISO() ? 'p-late' : 'p-open'}">${f < RS.todayISO() ? 'Bestätigung verpasst, war bis' : 'bestätigen bis'} ${RS.dateShort(f)}</span>`; }
+  return '<span class="pill p-keep">noch nicht unterschrieben</span>';
+}
+const pfKnopf = p => { const b = p.bst || {}; return b.abgesprungen ? '' : b.bestaetigt ? 'ab' : b.unterschrieben ? 'best' : 'unter'; };
+const PF_KNOPF = { unter: 'Kunde hat unterschrieben', best: 'Bestellung bestätigen', ab: 'Kunde springt ab' };
+const PF_TUN = { unter: pfUnterschrieben, best: bestaetigen, ab: pfAbgesprungen };
 function renderPfBar(a, ok) {
   const wer = esc(a.kunde.firma || a.kunde.name || '');
-  if (!ok) { $('savedBar').innerHTML = `<div class="warn">Proforma für <b>${wer}</b> hat Änderungen, die noch nicht gespeichert sind.</div>`; return; }
-  const v = a.versendet, druck = (a.aufgaben || {}).druck;
-  $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Proforma gespeichert</b> (${wer}), ohne Rechnungsnummer</div>
+  if (!ok) { $('savedBar').innerHTML = `<div class="warn">Bestellung für <b>${wer}</b> hat Änderungen, die noch nicht gespeichert sind.</div>`; return; }
+  const v = a.versendet, druck = (a.aufgaben || {}).druck, k = pfKnopf(a);
+  $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Bestellung gespeichert</b> (${wer}) ${pfPille(a)}</div>
     <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'} &nbsp;·&nbsp; ${!v ? '○ noch nicht per Mail geschickt' : v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am)}</div>
-    <div style="margin-top:6px"><button class="btn sm pri" id="sbPf">Bezahlt, Rechnung erstellen</button></div></div>`;
+    <div style="margin-top:6px">${k ? `<button class="btn sm" id="sbStand">${PF_KNOPF[k]}</button> ` : ''}<button class="btn sm pri" id="sbPf">Bezahlt, Rechnung erstellen</button></div></div>`;
   $('sbPf').onclick = () => pfZuRechnung(a);
+  if (k) $('sbStand').onclick = () => PF_TUN[k](a);
 }
-function renderProformas() {
-  const l = [...PROFORMAS].sort((a, b) => (b.datum || '').localeCompare(a.datum || '')), n = l.length;
-  $('pfCard').style.display = n ? '' : 'none';
-  $('pfBanner').innerHTML = n ? `<div class="warn" style="background:#eaf3fb;border-color:#9cc7ea;color:#1e3a8a"><b>${n}</b> ${n === 1 ? 'Proforma ist' : 'Proformas sind'} noch offen. <a href="#" id="pfGo">Anzeigen</a></div>` : '';
+function renderBestellungen() {
+  const weg = p => !!(p.bst || {}).abgesprungen;
+  const l = [...BESTELLUNGEN].sort((a, b) => weg(a) - weg(b) || (b.datum || '').localeCompare(a.datum || '')), n = l.filter(p => !weg(p)).length;
+  const eilig = l.filter(p => pfKnopf(p) === 'best').length;
+  $('pfCard').style.display = l.length ? '' : 'none';
+  $('pfBanner').innerHTML = n ? `<div class="warn" style="background:#eaf3fb;border-color:#9cc7ea;color:#1e3a8a"><b>${n}</b> ${n === 1 ? 'Bestellung ist' : 'Bestellungen sind'} noch offen${eilig ? `, <b>${eilig}</b> musst du noch bestätigen` : ''}. <a href="#" id="pfGo">Anzeigen</a></div>` : '';
   if (n) $('pfGo').onclick = e => { e.preventDefault(); show('archiv'); window.scrollTo(0, 0); };
-  $('pfListe').innerHTML = l.map(p => `<tr><td>${RS.dateShort(p.datum)}</td><td>${esc(p.kunde.firma || p.kunde.name)}<br><span class="info">${esc(p.kunde.land)}</span></td>
+  $('pfListe').innerHTML = l.map(p => { const k = pfKnopf(p), id = esc(p.id); return `<tr${weg(p) ? ' style="opacity:.65"' : ''}><td>${RS.dateShort(p.datum)}<div style="margin-top:4px">${pfPille(p)}</div></td><td>${esc(p.kunde.firma || p.kunde.name)}<br><span class="info">${esc(p.kunde.land)}</span></td>
     <td>${esc(p.fz.marke)} ${esc(p.fz.modell)}<br><span class="info">${esc(p.fz.fin)}</span></td><td>${esc(RS.TYPES[p.typ].kurz)}</td><td style="text-align:right">${RS.eur(p.summe || 0)}</td>
     <td>${p.versendet ? `<span class="pill p-ok" title="an ${esc(p.versendet.an || '')}">✉ ${RS.dateShort(p.versendet.am)}</span>` : ''}
-      <button class="btn sm pri" data-a="zahl" data-id="${esc(p.id)}">Bezahlt, Rechnung erstellen</button>
-      <button class="btn sm" data-a="open" data-id="${esc(p.id)}">Öffnen</button>
-      <button class="btn sm" data-a="mail" data-id="${esc(p.id)}">📧 Mail</button>
-      <button class="btn sm" data-a="wa" data-id="${esc(p.id)}">📋 WhatsApp</button>
-      <button class="btn sm" data-a="del" data-id="${esc(p.id)}">Löschen</button></td></tr>`).join('');
+      ${k ? `<button class="btn sm" data-a="${k}" data-id="${id}">${PF_KNOPF[k]}</button>` : ''}
+      ${weg(p) ? '' : `<button class="btn sm pri" data-a="zahl" data-id="${id}">Bezahlt, Rechnung erstellen</button>`}
+      <button class="btn sm" data-a="open" data-id="${id}">Öffnen</button>
+      <button class="btn sm" data-a="mail" data-id="${id}">📧 Mail</button>
+      <button class="btn sm" data-a="wa" data-id="${id}">📋 WhatsApp</button>
+      <button class="btn sm" data-a="del" data-id="${id}">Löschen</button></td></tr>`; }).join('');
 }
 $('pfListe').onclick = async e => {
-  const b = e.target.closest('button'), p = b && PROFORMAS.find(x => x.id === b.dataset.id); if (!p) return;
+  const b = e.target.closest('button'), p = b && BESTELLUNGEN.find(x => x.id === b.dataset.id); if (!p) return;
+  if (PF_TUN[b.dataset.a]) await PF_TUN[b.dataset.a](p);
   if (b.dataset.a === 'zahl') await pfZuRechnung(p);
   if (b.dataset.a === 'open') await openPf(p);
   if (b.dataset.a === 'mail') await mailDialog(p);
@@ -32673,7 +32911,7 @@ $('pfListe').onclick = async e => {
 
 async function onSave() {
   if (inv.belegart === 'pkv') return;   // Privatkaufvertrag: nur drucken, nicht speichern
-  if (inv.belegart === 'proforma') return saveProforma();
+  if (inv.belegart === 'bestellung') return saveBestellung();
   const m = RS.calc(inv, S);
   const hard = m.warn.filter(w => /fehlt\.|nicht zum Land/.test(w) && !/prüfen/.test(w));
   if (hard.length && !(await ask('Trotzdem speichern?\n\n' + hard.join('\n')))) return;
@@ -32685,7 +32923,7 @@ async function onSave() {
     const dup = ARCHIV.find(a => a.nr === inv.nr && a.id !== editingId);
     if (dup && !(await ask(`Die Nummer ${inv.nr} gibt es schon (${dup.kunde.firma || dup.kunde.name}, ${RS.dateShort(dup.datum)}). Trotzdem speichern?`))) return;
     const ausPf = inv.pfId && ARCHIV.find(a => a.pfId === inv.pfId && a.id !== editingId);
-    if (ausPf && !(await ask(`Aus dieser Proforma gibt es schon die Rechnung ${ausPf.nr}. Trotzdem noch eine Rechnung mit der Nummer ${inv.nr} speichern?`))) return;
+    if (ausPf && !(await ask(`Aus dieser Bestellung gibt es schon die Rechnung ${ausPf.nr}. Trotzdem noch eine Rechnung mit der Nummer ${inv.nr} speichern?`))) return;
     const rec = JSON.parse(JSON.stringify(inv));
     rec.id = editingId || newId();
     delete rec.nrAuto; delete rec._kautionTouched; delete rec.kopieVon;
@@ -32720,7 +32958,7 @@ async function onSave() {
     if (i >= 0) { rec.kaution.status = ARCHIV[i].kaution.status; rec.kaution.erstattetAm = ARCHIV[i].kaution.erstattetAm; ARCHIV[i] = rec; } else ARCHIV.unshift(rec);
     sortArchiv(ARCHIV);
     await storeInv(rec);
-    if (rec.pfId) { try { await pfEintragWeg(rec.pfId); } catch (e) { console.warn(e); PROFORMAS = PROFORMAS.filter(x => x.id !== rec.pfId); } renderProformas(); }   // Rechnung steht, Proforma ist erledigt (das PDF bleibt im Ordner Proforma)
+    if (rec.pfId) { try { await pfEintragWeg(rec.pfId); } catch (e) { console.warn(e); BESTELLUNGEN = BESTELLUNGEN.filter(x => x.id !== rec.pfId); } renderBestellungen(); }   // Rechnung steht, Bestellung ist erledigt (das PDF bleibt im Ordner Bestellungen)
     renderKunden(); renderTodoBadges(); autoSicherung();
     if (r.fallback) showResult(r.files, r.where); else toast(`Gespeichert: ${r.n} Dateien ${r.where}.`, 5000);
     // Rechnung bleibt offen (Drucken und Mail beziehen sich auf sie), bis „Neue leere Rechnung“ gedrückt wird
@@ -32922,7 +33160,7 @@ async function kopieren(id) {
   if (inv && !istLeer(inv) && !istGespeichert() && !(await ask(`Im Formular stehen Eingaben, die noch nicht gespeichert sind.\n\nVerwerfen und Rechnung ${a.nr} als Vorlage nehmen?`))) return;
   const k = norm(JSON.parse(JSON.stringify(a))), d = RS.todayISO();
   // Verlauf des Originals gehört nicht in die neue Rechnung (gedruckt, verschickt, Nachweise, Storno, Import)
-  for (const x of ['aufgaben', 'versendet', 'nachweise', 'storno', 'storniertDurch', 'importiert', 'gespeichert', 'summe', 'kautionBetragC', 'korrektur', 'nrAuto', 'pfId']) delete k[x];
+  for (const x of ['aufgaben', 'versendet', 'nachweise', 'storno', 'storniertDurch', 'importiert', 'gespeichert', 'summe', 'kautionBetragC', 'korrektur', 'nrAuto', 'pfId', 'bst']) delete k[x];
   k.kopieVon = { nr: a.nr, fin: a.fz.fin || '', km: a.fz.km || '', texte: Object.keys(a.texte || {}).length > 0 };
   Object.assign(k, { id: null, nr: nextNr(d), datum: d, lieferdatum: d, datumAuto: true, nachweise: [], texte: {}, anzahlung: '' });
   k.fz.fin = ''; k.fz.km = '';
@@ -32991,7 +33229,7 @@ function renderLuecken() {
   $('luecken').innerHTML = zeilen.length ? `<div class="card" style="padding:10px 14px;margin-bottom:12px;font-size:13px"><b>Nummern-Prüfung</b>${zeilen.join('')}</div>` : '';
 }
 function renderArchiv() {
-  renderTodoBadges(); renderProformas(); renderLuecken();
+  renderTodoBadges(); renderBestellungen(); renderLuecken();
   const q = $('such').value.trim().toLowerCase(), nurOffen = $('nurOffen').checked;
   const rows = ARCHIV.filter(a => {
     if (nurOffen && !(a.kaution && a.kaution.an && (a.kaution.status || 'offen') === 'offen')) return false;
@@ -33080,13 +33318,13 @@ $('saveSettings').onclick = async () => {
   changed(); toast(shared ? 'Einstellungen gespeichert, gilt für alle PCs.' : 'Einstellungen gespeichert.');
 };
 $('sichernJetzt').onclick = async () => { if (!shared) { toast('Erst unter Einstellungen den Hauptordner wählen.'); return; } await autoSicherung(true); toast('Sicherung gespeichert in ' + dirHandle.name + '\\Daten\\Sicherungen.'); };
-$('backup').onclick = () => download(`Rechnungssystem-Sicherung-${RS.todayISO()}.json`, new Blob([JSON.stringify({ settings: S, archiv: ARCHIV, proformas: PROFORMAS }, null, 1)], { type: 'application/json' }));
+$('backup').onclick = () => download(`Rechnungssystem-Sicherung-${RS.todayISO()}.json`, new Blob([JSON.stringify({ settings: S, archiv: ARCHIV, bestellungen: BESTELLUNGEN }, null, 1)], { type: 'application/json' }));
 $('restore').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { const d = JSON.parse(await f.text()); if (!Array.isArray(d.archiv)) throw new Error('keine Sicherung');
     if (!(await ask(`Sicherung mit ${d.archiv.length} Rechnungen einlesen? Das aktuelle Archiv wird ersetzt.`))) return;
     S = Object.assign({}, RS.DEFAULT_SETTINGS, d.settings); ARCHIV = sortArchiv(d.archiv); await storeSettings(); if (shared) { for (const a of ARCHIV) await storeInv(a); } else LS.set('rs_archiv', ARCHIV);
-    if (Array.isArray(d.proformas)) { for (const x of d.proformas) await storePf(x); } fillSettings(); renderArchiv(); toast('Sicherung eingelesen.');
+    for (const x of [...(d.bestellungen || []), ...(d.proformas || []).map(ausProforma)]) await storePf(x); fillSettings(); renderArchiv(); toast('Sicherung eingelesen.');
   } catch (err) { toast('Datei konnte nicht gelesen werden: ' + err.message); }
   e.target.value = '';
 };
@@ -33108,6 +33346,8 @@ $('kundentyp').onclick = e => { const b = e.target.closest('button'); if (!b) re
 $('preismodus').onclick = e => { const b = e.target.closest('button'); if (!b) return; inv.preisModus = b.dataset.p; renderToggles(); changed(); };
 $('laender').innerHTML = ['Deutschland', ...RS.EU, ...RS.DRITTLAND].map(l => `<option value="${l}">`).join('');
 
+$('bstWo').onclick = e => { const b = e.target.closest('button'); if (!b) return; inv.bst.abschluss = b.dataset.w; renderToggles(); changed(); };
+for (const k of ['maengel', 'rueck']) $('bst_' + k).addEventListener('input', () => { norm(inv).bst[k] = $('bst_' + k).value; changed(); });
 for (const [id, p] of Object.entries(FIELDS)) {
   $(id).addEventListener('input', () => {
     let v = $(id).value;
@@ -33195,7 +33435,7 @@ async function pdfZeilen(file) {
 async function sammlePdfs(dir, pfad = '', tiefe = 0, out = []) {
   for await (const [name, h] of dir.entries()) {
     if (h.kind === 'file' && /\.pdf$/i.test(name)) out.push({ file: await h.getFile(), pfad: pfad + name });
-    else if (h.kind === 'directory' && tiefe < 3 && !/^(Daten|Nachweise|Steuerberater|Proforma)$/i.test(name)) await sammlePdfs(h, pfad + name + '\\', tiefe + 1, out);
+    else if (h.kind === 'directory' && tiefe < 3 && !/^(Daten|Nachweise|Steuerberater|Proforma|Bestellungen)$/i.test(name)) await sammlePdfs(h, pfad + name + '\\', tiefe + 1, out);
   }
   return out;
 }
@@ -33279,10 +33519,11 @@ $('impYes').onclick = async () => {
 $('impBtn').onclick = importStart;
 
 /* ---------- Rechnung per E-Mail ---------- */
-let mlAnh = [], mlRec = null;
+let mlAnh = [], mlRec = null, mlBest = false;
 async function alsVersendetMerken() {
-  const rec = mlRec && (ARCHIV.find(x => x.id === mlRec.id) || PROFORMAS.find(x => x.id === mlRec.id)); if (!rec || rec.demo) return;
-  rec.versendet = { am: RS.todayISO(), an: $('mlTo').value.trim() }; await storeInv(rec); renderArchiv(); renderSavedBar();
+  const rec = mlRec && (ARCHIV.find(x => x.id === mlRec.id) || BESTELLUNGEN.find(x => x.id === mlRec.id)); if (!rec || rec.demo) return;
+  if (mlBest) rec.bst.bestaetigt = RS.todayISO(); else rec.versendet = { am: RS.todayISO(), an: $('mlTo').value.trim() };
+  await storeInv(rec); if (inv.pfId === rec.id && inv.bst) inv.bst = { ...inv.bst, bestaetigt: rec.bst.bestaetigt }; renderArchiv(); renderSavedBar();
 }
 async function findeOriginal(name) {
   const suche = async (dir, t) => { for await (const [n, h] of dir.entries()) { if (h.kind === 'file' && n === name) return h.getFile(); if (h.kind === 'directory' && t < 3) { const f = await suche(h, t + 1); if (f) return f; } } return null; };
@@ -33338,7 +33579,7 @@ function waStatus(t, ok) { const e = $('waStatus'); e.innerHTML = t; e.style.css
 async function waDialog(a) {
   const lauf = ++waLauf, alt = () => lauf !== waLauf;
   waFiles = [];
-  $('waTitle').textContent = a.belegart === 'proforma' ? 'Proforma für WhatsApp' : `Rechnung ${a.nr} für WhatsApp`;
+  $('waTitle').textContent = a.belegart === 'bestellung' ? 'Bestellung für WhatsApp' : `Rechnung ${a.nr} für WhatsApp`;
   waStatus('Rechnung wird kopiert …'); $('waSeiten').innerHTML = ''; $('waShare').style.display = 'none';
   $('waHint').textContent = 'Kopiert wird ein Bild der Seite, keine PDF-Datei. Browser erlauben das Kopieren von PDF-Dateien nicht.';
   $('waModal').classList.add('on');
@@ -33375,16 +33616,18 @@ $('waBtn').onclick = async () => {
   if (!istGespeichert()) { if (!(await ask('Dieser Stand ist noch nicht gespeichert.\n\nJetzt speichern und dann für WhatsApp kopieren?'))) return; await onSave(); if (!istGespeichert()) return; }
   await waDialog(JSON.parse(JSON.stringify({ ...inv, id: editingId || inv.id })));
 };
-async function mailDialog(a) {
+async function mailDialog(a, best) {
   if (S.gClient) ladeGis().catch(() => {});   // vorab laden, damit beim Senden nichts mehr wartet
   const F = S.firma, m = RS.calc(a, S); mlRec = a;
   mlAnh = await belegPdfs(a, m);
   const art = a.belegart === 'pkv' ? 'den Kaufvertrag' : a.storno ? (a.storno.art === 'storno' ? 'die Stornorechnung' : 'die Gutschrift') : a.belegart === 'vermittlung' ? 'die Vermittlungsrechnung' : a.belegart === 'provision' ? 'unsere Rechnung über die Vermittlungsprovision' : 'unsere Rechnung';
-  const PF = a.belegart === 'proforma', auto = [a.fz.marke, a.fz.modell].filter(Boolean).join(' ');
-  $('mlTitle').textContent = PF ? 'Proforma per E-Mail' : `Rechnung ${a.nr} per E-Mail`;
+  const PF = a.belegart === 'bestellung', auto = [a.fz.marke, a.fz.modell].filter(Boolean).join(' ');
+  $('mlTitle').textContent = PF ? 'Bestellung per E-Mail' : `Rechnung ${a.nr} per E-Mail`;
   $('mlTo').value = a.kunde.email || '';
-  $('mlSub').value = PF ? `Proforma-Rechnung ${auto} – ${F.name}` : `Rechnung ${a.nr} – ${F.name}`;
-  $('mlBody').value = `${a.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\n${PF ? `anbei erhalten Sie unsere Proforma-Rechnung vom ${RS.dateShort(a.datum)} für das Fahrzeug ${auto}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}. Die Rechnung mit Rechnungsnummer erhalten Sie bei der Übergabe.` : `anbei erhalten Sie ${art} Nr. ${a.nr} vom ${RS.dateShort(a.datum)} für das Fahrzeug ${[a.fz.marke, a.fz.modell].filter(Boolean).join(' ')}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}.`}\n\nBei Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}${F.mobil ? ' · Mobil ' + F.mobil : ''}\n${F.email || ''}`;
+  $('mlSub').value = PF ? `Bestellung ${auto} – ${F.name}` : `Rechnung ${a.nr} – ${F.name}`;
+  $('mlBody').value = `${a.kunde.anrede || 'Sehr geehrte Damen und Herren,'}\n\n${PF ? `anbei erhalten Sie die verbindliche Bestellung vom ${RS.dateShort(a.datum)} für das Fahrzeug ${auto}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}. Bitte lesen Sie alle Seiten, unterschreiben Sie an den markierten Stellen und schicken Sie uns die Bestellung zurück. Wir bestätigen sie Ihnen danach.` : `anbei erhalten Sie ${art} Nr. ${a.nr} vom ${RS.dateShort(a.datum)} für das Fahrzeug ${[a.fz.marke, a.fz.modell].filter(Boolean).join(' ')}${a.fz.fin ? ' (FIN ' + a.fz.fin + ')' : ''}.`}\n\nBei Rückfragen stehen wir Ihnen gerne zur Verfügung.\n\nMit freundlichen Grüßen\n${F.name}\n${F.strasse}, ${F.plzort}\nTel. ${F.tel}${F.mobil ? ' · Mobil ' + F.mobil : ''}\n${F.email || ''}`;
+  mlBest = !!best;
+  if (best) { $('mlTitle').textContent = 'Bestellung bestätigen'; $('mlSub').value = `Bestätigung Ihrer Bestellung ${auto} – ${F.name}`; $('mlBody').value = bestaetigungsText(a); }
   $('mlFiles').textContent = 'Anhang: ' + mlAnh.map(f => f.name).join(', ');
   const kannTeilen = !!(navigator.canShare && navigator.canShare({ files: mlAnh }));
   const gmail = !!S.gClient;
@@ -33454,7 +33697,7 @@ $('mlSend').onclick = async () => {
   try {
     await gmailSenden({ from: `${hdr(S.firma.name || 'Automobilzentrum Rhein-Main')} <${S.absender || S.firma.email}>`, to, bcc: S.bcc, subject: $('mlSub').value, text: $('mlBody').value, files: mlAnh });
     await alsVersendetMerken(); $('mailModal').classList.remove('on');
-    toast(`✓ ${mlRec && mlRec.belegart === 'proforma' ? 'Proforma' : 'Rechnung'} an ${to} gesendet${S.bcc ? ', Kopie an ' + S.bcc : ''}.`, 6000);
+    toast(`✓ ${mlRec && mlRec.belegart === 'bestellung' ? 'Bestellung' : 'Rechnung'} an ${to} gesendet${S.bcc ? ', Kopie an ' + S.bcc : ''}.`, 6000);
   } catch (e) { console.error(e); ask('Senden hat nicht geklappt:\n' + e.message + '\n\nPrüfe unter Einstellungen die Google-Verbindung.'); }
   finally { btn.disabled = false; btn.textContent = '📤 Jetzt senden'; }
 };
@@ -33546,7 +33789,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1798743244296';
+const BUILD = '1798744947079';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
@@ -33564,7 +33807,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 (function init() {
   sortArchiv(ARCHIV);
+  const altPf = LS.get('rs_proformas', []);
+  BESTELLUNGEN = [...LS.get('rs_bestellungen', []), ...altPf.map(ausProforma)];
+  if (altPf.length) { LS.set('rs_bestellungen', BESTELLUNGEN); LS.set('rs_proformas', []); }
   const e = LS.get('rs_entwurf', null);
+  if (e && e.inv && e.inv.belegart === 'proforma') ausProforma(e.inv);
   if (e && e.inv) { inv = e.inv; editingId = e.editingId || null; if (!editingId && inv.datumAuto !== false) { const d = RS.todayISO(); inv.datum = d; inv.lieferdatum = d; } if (!editingId && e.inv.nrAuto !== false) inv.nr = nextNr(inv.datum, inv.belegart); }
   else inv = blankInv();
   fill(); changed(true); loadFolder().then(() => { afterSharedLoad(); if (/[?&]demo\b/.test(location.search)) { demoAn(); show('archiv'); } }); loadExtraDirs();
