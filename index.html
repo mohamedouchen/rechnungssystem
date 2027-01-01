@@ -99,6 +99,7 @@ nav button.on .todo{background:#fde047}
 .tdItem input{width:18px;height:18px;margin-top:2px;flex:none}
 .tdItem.done span{color:var(--mut);text-decoration:line-through}
 .tdItem small{display:block;color:var(--mut);text-decoration:none}
+.ohne-mail #mailBtn,.ohne-mail #beMail,.ohne-mail #mailCard,.ohne-mail [data-a="mail"]{display:none!important}
 </style>
 </head>
 <body>
@@ -342,7 +343,7 @@ nav button.on .todo{background:#fde047}
     </div>
     <label class="chk"><input type="checkbox" id="s_agb"> AGB als Seite 2 an jede Rechnung anhängen</label>
   </div>
-  <div class="card">
+  <div class="card" id="mailCard">
     <h2>E-Mail-Versand mit einem Klick</h2>
     <p class="info">Rechnungen werden über dein Google-Konto verschickt, als Absender erscheint deine GMX-Adresse. Dein Passwort bleibt bei Google, das Rechnungssystem sieht es nie. Wichtig: Beim Verbinden das Google-Konto wählen, in dem die GMX-Adresse unter „Senden als“ eingetragen ist. Zum Wechseln einfach nochmal „Verbindung testen“ drücken.</p>
     <label style="margin-bottom:6px">Google Client-ID<input id="s_gClient" placeholder="…apps.googleusercontent.com" autocomplete="off"></label>
@@ -32206,6 +32207,10 @@ function ask(text) {
   });
 }
 const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Am Windows-PC wird nicht gemailt: Mail-Knöpfe und Mail-Einstellungen nur dort ausblenden (hängt am Gerät, nicht an den gemeinsamen Einstellungen)
+const ohneMail = /Win/.test(navigator.platform);
+document.documentElement.classList.toggle('ohne-mail', ohneMail);
+const mailStatus = v => !v ? (ohneMail ? '' : ' &nbsp;·&nbsp; ○ noch nicht per Mail geschickt') : ' &nbsp;·&nbsp; ' + (v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am));
 let embedded = false; try { embedded = window.top !== window.self; } catch { embedded = true; }
 let lastUrls = [];
 function showResult(files, where) {
@@ -32427,9 +32432,8 @@ function renderSavedBar() {
   const wer = esc(a.kunde.firma || a.kunde.name || '');
   if (!ok) { $('savedBar').innerHTML = `<div class="warn">Rechnung <b>${esc(a.nr)}</b> (${wer}) hat Änderungen, die noch nicht gespeichert sind.</div>`; return; }
   const druck = (a.aufgaben || {}).druck, v = a.versendet;
-  const mail = !v ? '○ noch nicht per Mail geschickt' : v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am);
   $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Rechnung ${esc(a.nr)} gespeichert</b> (${wer})</div>
-    <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'} &nbsp;·&nbsp; ${mail}</div>
+    <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'}${mailStatus(v)}</div>
     <div>Sie bleibt hier offen, bis du auf „Neue leere Rechnung“ drückst. <button class="btn sm" id="sbKopie">Als Vorlage für eine neue Rechnung</button></div></div>`;
   $('sbKopie').onclick = () => kopieren(a.id);
 }
@@ -32812,7 +32816,7 @@ let beRec = null;
 function bestaetigen(p) {
   beRec = p;
   $('beInfo').textContent = `Der Kaufvertrag gilt erst, wenn du bestätigst. Mach das bis spätestens ${RS.dateShort(bestFrist(p))}, danach ist der Kunde nicht mehr gebunden.`;
-  $('beText').value = bestaetigungsText(p); $('beModal').classList.add('on');
+  $('beText').value = bestaetigungsText(p); $('beKopie').classList.toggle('pri', ohneMail); $('beModal').classList.add('on');
 }
 $('beNo').onclick = () => $('beModal').classList.remove('on');
 $('beMail').onclick = async () => { $('beModal').classList.remove('on'); const t = $('beText').value; await mailDialog(beRec, true); $('mlBody').value = t; };
@@ -32877,7 +32881,7 @@ function renderPfBar(a, ok) {
   if (!ok) { $('savedBar').innerHTML = `<div class="warn">Bestellung für <b>${wer}</b> hat Änderungen, die noch nicht gespeichert sind.</div>`; return; }
   const v = a.versendet, druck = (a.aufgaben || {}).druck, k = pfKnopf(a);
   $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Bestellung gespeichert</b> (${wer}) ${pfPille(a)}</div>
-    <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'} &nbsp;·&nbsp; ${!v ? '○ noch nicht per Mail geschickt' : v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am)}</div>
+    <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'}${mailStatus(v)}</div>
     <div style="margin-top:6px">${k ? `<button class="btn sm" id="sbStand">${PF_KNOPF[k]}</button> ` : ''}<button class="btn sm pri" id="sbPf">Bezahlt, Rechnung erstellen</button></div></div>`;
   $('sbPf').onclick = () => pfZuRechnung(a);
   if (k) $('sbStand').onclick = () => PF_TUN[k](a);
@@ -33789,7 +33793,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1798745102397';
+const BUILD = '1798829362631';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
