@@ -278,6 +278,7 @@ nav button.on .todo{background:#fde047}
     <button class="btn" id="druckBtn" title="Aktuelle Vorschau drucken">🖨 Drucken</button>
     <button class="btn" id="mailBtn" title="Diese Rechnung als PDF per E-Mail an den Kunden">📧 Per Mail</button>
     <button class="btn" id="waBtn" title="Rechnung kopieren und in WhatsApp einfügen">📋 Für WhatsApp kopieren</button>
+    <button class="btn" id="gaBtn" title="GGG-Garantie für dieses Auto bei Claude beauftragen">🛡 Garantie abschließen</button>
     <button class="btn" id="neuBtn">Neue leere Rechnung</button>
     <span class="folder" id="folderInfo"></span>
   </div>
@@ -385,6 +386,23 @@ nav button.on .todo{background:#fde047}
 <div style="max-height:60vh;overflow:auto;margin-top:8px"><table class="list" id="impTab"></table></div>
 <div class="bar" style="justify-content:space-between;margin-top:14px"><label class="chk"><input type="checkbox" id="impAlle" checked> alle markieren</label><span><button class="btn" id="impNo">Abbrechen</button> <button class="btn pri" id="impYes">Übernehmen</button></span></div></div></div>
 <input type="file" id="impFiles" accept="application/pdf,.pdf" multiple hidden>
+<div class="modal" id="gaModal"><div class="mbox" style="white-space:normal;max-width:620px">
+  <h3 style="margin:0 0 4px" id="gaTitle"></h3><div class="info" id="gaSub"></div>
+  <div id="gaFehlt"></div>
+  <div class="row" style="margin-top:10px">
+    <label class="c6">Tarif<select id="gaTarif"><option>Excellence</option><option value="">Alle Tarife mit Preis zeigen</option></select></label>
+    <label class="c6">Laufzeit (Monate)<input id="gaMonate" type="number" min="1" max="60"></label>
+    <label class="c6">Zusatzpaket (Bremsen, Elektrik, Klima)<select id="gaPaket"><option value="ja">Ja</option><option value="nein">Nein</option><option value="">Beide Preise zeigen</option></select></label>
+    <label class="c6">Getriebe<select id="gaGetriebe"><option value="">Aus den Papieren nehmen</option><option>Schaltgetriebe</option><option>Automatik</option></select></label>
+    <label class="c6">Kilometerstand<input id="gaKm"></label>
+    <label class="c6">Beginn<input id="gaBeginn" type="date"></label>
+  </div>
+  <label class="chk" style="margin-top:8px"><input type="checkbox" id="gaGeprueft"> Motor, Getriebe, Bremsen usw. sind geprüft, keine Mängel gefunden (das bestätigst du GGG mit dem Abschluss)</label>
+  <label class="chk" id="gaMailBox" style="margin-top:6px"><input type="checkbox" id="gaMail"> <span id="gaMailT"></span></label>
+  <div id="gaStatus" class="warn" style="display:none;margin-top:10px"></div>
+  <div class="bar" style="margin-top:14px;flex-wrap:wrap;gap:6px"><a class="btn" id="gaLogin" href="https://portal.ggg-garantie.de/User/login" target="_blank" rel="noopener" style="text-decoration:none">1. Bei GGG anmelden</a><button class="btn pri" id="gaGo">2. Auftrag an Claude geben</button><span style="flex:1"></span><button class="btn" id="gaClose">Schließen</button></div>
+  <p class="info" id="gaHint" style="margin-bottom:0"></p>
+</div></div>
 <div class="modal" id="waModal"><div class="mbox" style="white-space:normal">
   <h2 id="waTitle" style="margin:0 0 8px;font-size:17px"></h2>
   <div id="waStatus" class="warn"></div>
@@ -440,6 +458,7 @@ const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navig
 // Am Windows-PC wird nicht gemailt: Mail-Knöpfe und Mail-Einstellungen nur dort ausblenden (hängt am Gerät, nicht an den gemeinsamen Einstellungen)
 const ohneMail = /Win/.test(navigator.platform);
 document.documentElement.classList.toggle('ohne-mail', ohneMail);
+const gaStatusText = a => !a.garantie ? '' : ' &nbsp;·&nbsp; ' + ((a.aufgaben || {}).garantie ? '✓ Garantie abgeschlossen' : '○ Garantie beauftragt am ' + RS.dateShort(a.garantie.am));
 const mailStatus = v => !v ? (ohneMail ? '' : ' &nbsp;·&nbsp; ○ noch nicht per Mail geschickt') : ' &nbsp;·&nbsp; ' + (v.veraltet ? '○ geänderte Fassung noch nicht per Mail geschickt' : '✓ per Mail geschickt am ' + RS.dateShort(v.am));
 let embedded = false; try { embedded = window.top !== window.self; } catch { embedded = true; }
 let lastUrls = [];
@@ -538,7 +557,7 @@ function renderToggles() {
   sh('finRow', !E); sh('ausstRow', !E); sh('ustidBox', !E);
   $('kundeH').textContent = E ? 'Eigentümer des Fahrzeugs (Rechnungsempfänger)' : 'Käufer';
   const vOpt = $('zahlart').querySelector('option[value=verrechnet]'); vOpt.hidden = !E; vOpt.disabled = !E;
-  sh('save', !P); sh('waBtn', !P); sh('folderInfo', !P); $('nr').parentElement.style.display = P || PF ? 'none' : ''; sh('cpCard', !PF);
+  sh('save', !P); sh('waBtn', !P); sh('gaBtn', inv.belegart === 'rechnung' && !inv.storno); sh('folderInfo', !P); $('nr').parentElement.style.display = P || PF ? 'none' : ''; sh('cpCard', !PF);
   $('lieferdatum').parentElement.style.display = PF ? 'none' : '';   // steht erst bei der Übergabe fest
   zahlartTexte(PF);
   $('druckBtn').textContent = P ? '🖨 Vertrag drucken' : '🖨 Drucken';
@@ -663,7 +682,7 @@ function renderSavedBar() {
   if (!ok) { $('savedBar').innerHTML = `<div class="warn">Rechnung <b>${esc(a.nr)}</b> (${wer}) hat Änderungen, die noch nicht gespeichert sind.</div>`; return; }
   const druck = (a.aufgaben || {}).druck, v = a.versendet;
   $('savedBar').innerHTML = `<div class="warn" style="background:#dcfce7;border-color:#86efac;color:#14532d"><div><b>✓ Rechnung ${esc(a.nr)} gespeichert</b> (${wer})</div>
-    <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'}${mailStatus(v)}</div>
+    <div>${druck ? '✓ gedruckt am ' + RS.dateShort(druck) : '○ noch nicht gedruckt'}${mailStatus(v)}${gaStatusText(a)}</div>
     <div>Sie bleibt hier offen, bis du auf „Neue leere Rechnung“ drückst. <button class="btn sm" id="sbKopie">Als Vorlage für eine neue Rechnung</button></div></div>`;
   $('sbKopie').onclick = () => kopieren(a.id);
 }
@@ -1182,7 +1201,7 @@ async function onSave() {
         if (!ok) return;
       }
       // Aufgaben, Versand und Nachweise stehen im Archiv und dürfen beim erneuten Speichern nicht verloren gehen
-      for (const k of ['aufgaben', 'versendet', 'nachweise', 'storniertDurch']) { if (alt[k] !== undefined) rec[k] = JSON.parse(JSON.stringify(alt[k])); else delete rec[k]; }
+      for (const k of ['aufgaben', 'versendet', 'nachweise', 'storniertDurch', 'garantie']) { if (alt[k] !== undefined) rec[k] = JSON.parse(JSON.stringify(alt[k])); else delete rec[k]; }
       if (belegInhalt(alt) !== belegInhalt(rec)) { if (rec.aufgaben) delete rec.aufgaben.druck; if (rec.versendet) rec.versendet.veraltet = true; }
     }
     delete rec.korrektur;
@@ -1207,7 +1226,7 @@ function openGutschrift(a) {
   const d = RS.todayISO();
   Object.assign(inv, { id: null, nr: nextNr(d), datum: d, lieferdatum: d, datumAuto: true, extras: [], texte: {}, nachweise: [], anzahlung: '',
     storno: { art: 'gutschrift', zuNr: a.nr, zuDatum: a.datum, grund: '' } });
-  delete inv.pfId; delete inv.storniertDurch; inv.fz.preis = ''; inv.kaution = { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: true, status: 'offen' };
+  delete inv.pfId; delete inv.storniertDurch; delete inv.garantie; inv.fz.preis = ''; inv.kaution = { an: false, betrag: '', fristTage: S.kautionFristTage, manuell: true, status: 'offen' };
   editingId = null; show('neu'); fill(); changed(); $('fz_preis').focus();
 }
 async function stornieren(a) {
@@ -1217,7 +1236,7 @@ async function stornieren(a) {
   const rec = JSON.parse(JSON.stringify(a));
   Object.assign(rec, { id: newId(), nr: nextNr(d), datum: d, lieferdatum: d, texte: {}, nachweise: [], anzahlung: '', gespeichert: new Date().toISOString(),
     storno: { art: 'storno', zuNr: a.nr, zuDatum: a.datum } });
-  delete rec.pfId; delete rec.storniertDurch; rec.kaution = { an: false };
+  delete rec.pfId; delete rec.storniertDurch; delete rec.garantie; rec.kaution = { an: false };
   const m = RS.calc(rec, S); rec.summe = m.brutto; rec.kautionBetragC = 0;
   const r = await saveAll(rec);
   ARCHIV.unshift(rec); await storeInv(rec);
@@ -1318,6 +1337,7 @@ function aufgabenDef(a) {
     { k: 'ausweis', t: 'Ausweis / Pass kopiert' },
     { k: 'ausfuhr', t: 'Ausfuhrnachweis erhalten', h: 'Ausgangsvermerk der Zollstelle (ATLAS)', auto: x => (x.nachweise || []).length > 0 });
   if (a.zahlart === 'bar' && (a.summe || 0) >= 1000000 && !L.some(x => x.k === 'ausweis')) L.push({ k: 'ausweis', t: 'Ausweis kopiert (Barzahlung ab 10.000 €, Geldwäschegesetz)' });
+  if (a.garantie) L.push({ k: 'garantie', t: 'GGG-Garantie abgeschlossen', h: `beauftragt am ${RS.dateShort(a.garantie.am)}, abhaken, sobald Claude die Garantienummer meldet` });
   if (a.kaution && a.kaution.an) L.push({ k: 'kaution', t: 'Kaution erstattet oder geklärt', auto: x => (x.kaution.status || 'offen') !== 'offen', nur: true });
   return L;
 }
@@ -1394,7 +1414,7 @@ async function kopieren(id) {
   if (inv && !istLeer(inv) && !istGespeichert() && !(await ask(`Im Formular stehen Eingaben, die noch nicht gespeichert sind.\n\nVerwerfen und Rechnung ${a.nr} als Vorlage nehmen?`))) return;
   const k = norm(JSON.parse(JSON.stringify(a))), d = RS.todayISO();
   // Verlauf des Originals gehört nicht in die neue Rechnung (gedruckt, verschickt, Nachweise, Storno, Import)
-  for (const x of ['aufgaben', 'versendet', 'nachweise', 'storno', 'storniertDurch', 'importiert', 'gespeichert', 'summe', 'kautionBetragC', 'korrektur', 'nrAuto', 'pfId', 'bst']) delete k[x];
+  for (const x of ['aufgaben', 'versendet', 'garantie', 'nachweise', 'storno', 'storniertDurch', 'importiert', 'gespeichert', 'summe', 'kautionBetragC', 'korrektur', 'nrAuto', 'pfId', 'bst']) delete k[x];
   k.kopieVon = { nr: a.nr, fin: a.fz.fin || '', km: a.fz.km || '', texte: Object.keys(a.texte || {}).length > 0 };
   Object.assign(k, { id: null, nr: nextNr(d), datum: d, lieferdatum: d, datumAuto: true, nachweise: [], texte: {}, anzahlung: '' });
   k.fz.fin = ''; k.fz.km = '';
@@ -1490,6 +1510,7 @@ function renderArchiv() {
       ${a.importiert ? '' : `<button class="btn sm" data-a="files" data-id="${a.id}" title="Word + PDF erneut speichern">Dateien</button>`}
       <button class="btn sm" data-a="mail" data-id="${a.id}" title="Rechnung als PDF per E-Mail an den Kunden">📧 Mail</button>
       <button class="btn sm" data-a="wa" data-id="${a.id}" title="Rechnung kopieren und in WhatsApp einfügen">📋 WhatsApp</button>
+      <button class="btn sm" data-a="garantie" data-id="${a.id}" style="${kannGarantie(a) ? '' : 'display:none'}" title="GGG-Garantie für dieses Auto bei Claude beauftragen">🛡 Garantie</button>
       <button class="btn sm" data-a="nwadd" data-id="${a.id}" title="Foto der Papiere oder Ausfuhrnachweis ablegen">📎 Nachweis</button>
       <button class="btn sm" data-a="del" data-id="${a.id}" title="Nur für Testbelege">🗑</button>
       ${!a.storno && !a.storniertDurch && a.belegart !== 'pkv' ? `<button class="btn sm" data-a="storno" data-id="${a.id}">Storno</button>${a.belegart === 'vermittlung' || a.belegart === 'provision' ? '' : `<button class="btn sm" data-a="gs" data-id="${a.id}">Gutschrift</button>`}` : ''}
@@ -1501,13 +1522,14 @@ $('liste').onclick = async e => {
   const b = e.target.closest('button,a[data-a]'); if (!b) return;
   if (b.tagName === 'A') e.preventDefault();
   const a = ARCHIV.find(x => x.id === b.dataset.id); if (!a) return;
-  if (a.demo && ['wa', 'files', 'nwadd', 'storno', 'gs', 'back', 'keep', 'copy', 'reopen'].includes(b.dataset.a)) { toast('Das ist nur ein Beispiel zum Anschauen. Mit echten Rechnungen funktioniert dieser Knopf.'); return; }
+  if (a.demo && ['garantie', 'wa', 'files', 'nwadd', 'storno', 'gs', 'back', 'keep', 'copy', 'reopen'].includes(b.dataset.a)) { toast('Das ist nur ein Beispiel zum Anschauen. Mit echten Rechnungen funktioniert dieser Knopf.'); return; }
   if (a.demo && b.dataset.a === 'del') { ARCHIV = ARCHIV.filter(x => x.id !== a.id); renderArchiv(); return; }
   if (b.dataset.a === 'open') openInv(a.id);
   if (b.dataset.a === 'copy') await kopieren(a.id);
   if (b.dataset.a === 'files') report(await saveAll(a));
   if (b.dataset.a === 'mail') await mailDialog(a);
   if (b.dataset.a === 'wa') await waDialog(a);
+  if (b.dataset.a === 'garantie') garantieDialog(a);
   if (b.dataset.a === 'back') await kautionErstatten(a);
   if (b.dataset.a === 'storno') await stornieren(a);
   if (b.dataset.a === 'gs') openGutschrift(a);
@@ -1751,6 +1773,64 @@ $('impYes').onclick = async () => {
   } catch (e) { console.error(e); ask('Import hat nicht geklappt:\n' + (e && e.message || e)); }
 };
 $('impBtn').onclick = importStart;
+
+/* ---------- GGG-Garantie bei Claude beauftragen ---------- */
+// Die Seite ist öffentlich und darf Claude nicht selbst starten (kein Schlüssel hier drin). Darum: Auftrag kopieren, Projekt öffnen, dort einfügen.
+const CLAUDE_PROJEKT = 'https://claude.ai/code/project/chan_014hsizgtiH4VSxdc2cbh2hk';
+const kannGarantie = a => (a.belegart || 'rechnung') === 'rechnung' && !a.storno && !a.storniertDurch;
+let gaRec = null;
+function garantieDialog(a) {
+  gaRec = a; norm(a);
+  const k = a.kunde, f = a.fz, g = a.garantie || {};
+  const ex = (a.extras || []).map(x => x.bez || '').find(t => /garantie/i.test(t)) || '', mon = ex.match(/(\d+)\s*(Monat|Jahr)/i);
+  $('gaTitle').textContent = `Garantie abschließen zu Rechnung ${a.nr}`;
+  $('gaSub').textContent = [`${f.marke || ''} ${f.modell || ''}`.trim(), f.fin, k.firma || k.name].filter(Boolean).join(' · ');
+  const fehlt = [[f.fin, 'FIN'], [f.ez, 'Erstzulassung'], [k.firma || k.name, 'Käufer'], [k.strasse && k.plzort, 'Adresse des Käufers']].filter(x => !x[0]).map(x => x[1]);
+  $('gaFehlt').innerHTML = (fehlt.length ? `<div class="warn" style="margin-top:8px">Auf der Rechnung fehlt: ${fehlt.join(', ')}. Claude sucht das in der Fahrzeugakte oder fragt dich.</div>` : '')
+    + (a.garantie ? `<div class="warn" style="margin-top:8px">Die Garantie wurde am ${RS.dateShort(g.am)} schon beauftragt${(a.aufgaben || {}).garantie ? ' und ist abgeschlossen' : ''}. Nur nochmal beauftragen, wenn das nicht angekommen ist.</div>` : '');
+  $('gaTarif').value = g.tarif ?? 'Excellence'; $('gaPaket').value = g.paket ?? 'ja'; $('gaGetriebe').value = g.getriebe || '';
+  $('gaMonate').value = g.monate || (mon ? Number(mon[1]) * (/jahr/i.test(mon[2]) ? 12 : 1) : 12);
+  $('gaKm').value = g.km || f.km || ''; $('gaBeginn').value = g.beginn || a.lieferdatum || a.datum;
+  $('gaGeprueft').checked = !!g.geprueft;
+  $('gaMailBox').style.display = k.email ? '' : 'none'; $('gaMail').checked = !!k.email; $('gaMailT').textContent = `Garantie-Urkunde danach per Mail an ${k.email || ''} schicken`;
+  $('gaStatus').style.display = 'none';
+  $('gaHint').textContent = isMobile ? 'Die Anmeldung bei GGG muss in Chrome am Mac oder PC offen sein, am Handy reicht sie nicht. Vor dem verbindlichen Abschluss zeigt dir Claude den Preis.'
+    : 'Melde dich in Chrome an, dort füllt Claude das Formular aus. Vor dem verbindlichen Abschluss zeigt dir Claude den Preis, und du gibst ihn frei.';
+  $('gaModal').classList.add('on');
+}
+function garantieText(a, g) {
+  const k = a.kunde, f = a.fz, z = (n, v) => v ? `- ${n}: ${v}\n` : `- ${n}: fehlt, bitte in der Fahrzeugakte suchen oder mich fragen\n`;
+  return `Bitte mach eine neue GGG-Garantie fertig (Auftrag aus dem Rechnungssystem, Rechnung ${a.nr} vom ${RS.dateShort(a.datum)}).\n\n`
+    + `Auto\n${z('Fahrzeug', `${f.marke || ''} ${f.modell || ''}`.trim())}${z('FIN', f.fin)}${z('Erstzulassung', f.ez)}${z('Kilometerstand', g.km)}- Getriebe: ${g.getriebe || 'bitte aus den Papieren nehmen'}\n\n`
+    + `Käufer (Garantienehmer)\n${z('Name', [k.firma, k.name].filter(Boolean).join(', '))}${z('Adresse', [k.strasse, k.plzort, k.land].filter(Boolean).join(', '))}- Kauf als: ${a.kundentyp === 'gewerbe' ? 'Firma' : 'Privatperson'}\n\n`
+    + `Garantie\n- Tarif: ${g.tarif || 'noch offen, zeig mir alle Tarife mit Preis'}\n- Zusatzpaket: ${g.paket || 'noch offen, zeig mir beide Preise'}\n- Laufzeit: ${g.monate} Monate\n- Beginn: ${RS.dateShort(g.beginn)}\n`
+    + `- Prüfung der Baugruppen: ${g.geprueft ? 'gemacht, keine Mängel gefunden' : 'noch nicht bestätigt, frag mich vor dem Abschluss danach'}\n\n`
+    + `Ich melde mich im GGG-Portal in Chrome${isMobile ? ' am Mac oder PC' : istMac ? ' am Mac' : ohneMail ? ' am Windows-PC' : ''} selbst an. Der Ablauf steht im Projekt-Memory (garantie-ggg.md). Zeig mir vor dem verbindlichen Abschluss Preis und Angaben zur Freigabe.`
+    + (g.mail ? ` Schick die Garantie-Urkunde danach von der Firmenadresse an ${k.email}.` : '');
+}
+$('gaGo').onclick = async () => {
+  const a = gaRec; if (!a) return;
+  const monate = parseInt($('gaMonate').value, 10), beginn = $('gaBeginn').value;
+  if (!monate || monate < 1 || !beginn) { toast('Bitte Laufzeit und Beginn eintragen.'); return; }
+  const g = { am: RS.todayISO(), tarif: $('gaTarif').value, paket: $('gaPaket').value, getriebe: $('gaGetriebe').value, monate, km: $('gaKm').value.trim(), beginn, geprueft: $('gaGeprueft').checked, mail: !!a.kunde.email && $('gaMail').checked };
+  const text = garantieText(a, g), st = $('gaStatus');
+  let ok = true; try { await navigator.clipboard.writeText(text); } catch (e) { console.warn(e); ok = false; }
+  if (ok) window.open(CLAUDE_PROJEKT, '_blank', 'noopener');
+  st.style.display = ''; st.style.cssText = ok ? 'margin-top:10px;background:#dcfce7;border-color:#86efac;color:#14532d' : 'margin-top:10px';
+  st.innerHTML = (ok ? `<b>✓ Auftrag kopiert.</b> Jetzt im Claude-Projekt ${isMobile ? 'ins Textfeld tippen, „Einfügen“ wählen' : `<b>${EINF}</b> drücken`} und abschicken.` : 'Kopieren hat nicht geklappt. Bitte diesen Text markieren, kopieren und im Claude-Projekt einfügen:<textarea rows="8" readonly id="gaText"></textarea>')
+    + ` <a href="${CLAUDE_PROJEKT}" target="_blank" rel="noopener">Claude-Projekt öffnen</a>`;
+  if (!ok) { $('gaText').value = text; $('gaText').select(); }
+  const rec = ARCHIV.find(x => x.id === a.id) || a; rec.garantie = g;
+  if (rec.aufgaben) delete rec.aufgaben.garantie;
+  try { await storeInv(rec); } catch (e) { console.warn(e); toast('Der Vermerk „beauftragt“ konnte nicht gespeichert werden.', 6000); }
+  renderArchiv(); renderSavedBar();
+};
+$('gaClose').onclick = () => { $('gaModal').classList.remove('on'); gaRec = null; };
+$('gaBtn').onclick = async () => {
+  if (istLeer(inv)) { toast('Das Formular ist leer. Gespeicherte Rechnungen findest du im Archiv, dort gibt es den Knopf „Garantie“ auch.', 6000); return; }
+  if (!istGespeichert()) { if (!(await ask('Dieser Stand ist noch nicht gespeichert.\n\nJetzt speichern und dann die Garantie beauftragen?'))) return; await onSave(); if (!istGespeichert()) return; }
+  garantieDialog(offenerBeleg());
+};
 
 /* ---------- Rechnung per E-Mail ---------- */
 let mlAnh = [], mlRec = null, mlBest = false;
