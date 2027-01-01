@@ -71,6 +71,7 @@ table.list td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align
 .kpi span{font-size:12px;color:var(--mut)}
 .modal{position:fixed;inset:0;background:rgba(15,23,32,.45);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}
 .modal.on{display:flex}
+.gaWahl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.gaWahl button{padding:14px 8px}.gaWahl small{display:block;font-weight:400;margin-top:2px}
 #waModal{z-index:31}
 .mbox{background:#fff;border-radius:12px;padding:18px;max-width:520px;width:100%;max-height:90vh;overflow:auto;white-space:pre-line}
 .fileRow{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:8px;white-space:normal}
@@ -389,18 +390,21 @@ nav button.on .todo{background:#fde047}
 <div class="modal" id="gaModal"><div class="mbox" style="white-space:normal;max-width:620px">
   <h3 style="margin:0 0 4px" id="gaTitle"></h3><div class="info" id="gaSub"></div>
   <div id="gaFehlt"></div>
-  <div class="row" style="margin-top:10px">
-    <label class="c6">Tarif<select id="gaTarif"><option>Excellence</option><option value="">Alle Tarife mit Preis zeigen</option></select></label>
-    <label class="c6">Laufzeit (Monate)<input id="gaMonate" type="number" min="1" max="60"></label>
-    <label class="c6">Zusatzpaket (Bremsen, Elektrik, Klima)<select id="gaPaket"><option value="ja">Ja</option><option value="nein">Nein</option><option value="">Beide Preise zeigen</option></select></label>
-    <label class="c6">Getriebe<select id="gaGetriebe"><option value="">Aus den Papieren nehmen</option><option>Schaltgetriebe</option><option>Automatik</option></select></label>
-    <label class="c6">Kilometerstand<input id="gaKm"></label>
-    <label class="c6">Beginn<input id="gaBeginn" type="date"></label>
+  <div id="gaWahl" class="gaWahl">
+    <button class="btn pri" data-t="Excellence" data-p="ja">Excellence<small>mit Zusatzpaket</small></button><button class="btn pri" data-t="Excellence" data-p="nein">Excellence<small>ohne Zusatzpaket</small></button>
+    <button class="btn" data-t="Classic" data-p="ja">Classic<small>mit Zusatzpaket</small></button><button class="btn" data-t="Classic" data-p="nein">Classic<small>ohne Zusatzpaket</small></button>
   </div>
-  <label class="chk" style="margin-top:8px"><input type="checkbox" id="gaGeprueft"> Motor, Getriebe, Bremsen usw. sind geprüft, keine Mängel gefunden (das bestätigst du GGG mit dem Abschluss)</label>
-  <label class="chk" id="gaMailBox" style="margin-top:6px"><input type="checkbox" id="gaMail"> <span id="gaMailT"></span></label>
   <div id="gaStatus" class="warn" style="display:none;margin-top:10px"></div>
-  <div class="bar" style="margin-top:14px;flex-wrap:wrap;gap:6px"><a class="btn" id="gaLogin" href="https://portal.ggg-garantie.de/User/login" target="_blank" rel="noopener" style="text-decoration:none">1. Bei GGG anmelden</a><button class="btn pri" id="gaGo">2. Auftrag an Claude geben</button><span style="flex:1"></span><button class="btn" id="gaClose">Schließen</button></div>
+  <details style="margin-top:12px"><summary class="info" id="gaKurz" style="cursor:pointer"></summary>
+    <div class="row" style="margin-top:8px">
+      <label class="c6">Laufzeit (Monate)<input id="gaMonate" type="number" min="1" max="60"></label>
+      <label class="c6">Getriebe<select id="gaGetriebe"><option value="">Aus den Papieren nehmen</option><option>Schaltgetriebe</option><option>Automatik</option></select></label>
+      <label class="c6">Kilometerstand<input id="gaKm"></label>
+      <label class="c6">Beginn<input id="gaBeginn" type="date"></label>
+    </div>
+    <label class="chk" id="gaMailBox" style="margin-top:6px"><input type="checkbox" id="gaMail"> <span id="gaMailT"></span></label>
+  </details>
+  <div class="bar" style="margin-top:14px;justify-content:space-between"><a class="btn" href="https://portal.ggg-garantie.de/User/login" target="_blank" rel="noopener" style="text-decoration:none">Bei GGG anmelden</a><button class="btn" id="gaClose">Schließen</button></div>
   <p class="info" id="gaHint" style="margin-bottom:0"></p>
 </div></div>
 <div class="modal" id="waModal"><div class="mbox" style="white-space:normal">
@@ -1788,36 +1792,36 @@ function garantieDialog(a) {
   const fehlt = [[f.fin, 'FIN'], [f.ez, 'Erstzulassung'], [k.firma || k.name, 'Käufer'], [k.strasse && k.plzort, 'Adresse des Käufers']].filter(x => !x[0]).map(x => x[1]);
   $('gaFehlt').innerHTML = (fehlt.length ? `<div class="warn" style="margin-top:8px">Auf der Rechnung fehlt: ${fehlt.join(', ')}. Claude sucht das in der Fahrzeugakte oder fragt dich.</div>` : '')
     + (a.garantie ? `<div class="warn" style="margin-top:8px">Die Garantie wurde am ${RS.dateShort(g.am)} schon beauftragt${(a.aufgaben || {}).garantie ? ' und ist abgeschlossen' : ''}. Nur nochmal beauftragen, wenn das nicht angekommen ist.</div>` : '');
-  $('gaTarif').value = g.tarif ?? 'Excellence'; $('gaPaket').value = g.paket ?? 'ja'; $('gaGetriebe').value = g.getriebe || '';
+  $('gaGetriebe').value = g.getriebe || '';
   $('gaMonate').value = g.monate || (mon ? Number(mon[1]) * (/jahr/i.test(mon[2]) ? 12 : 1) : 12);
   $('gaKm').value = g.km || f.km || ''; $('gaBeginn').value = g.beginn || a.lieferdatum || a.datum;
-  $('gaGeprueft').checked = !!g.geprueft;
   $('gaMailBox').style.display = k.email ? '' : 'none'; $('gaMail').checked = !!k.email; $('gaMailT').textContent = `Garantie-Urkunde danach per Mail an ${k.email || ''} schicken`;
-  $('gaStatus').style.display = 'none';
-  $('gaHint').textContent = isMobile ? 'Die Anmeldung bei GGG muss in Chrome am Mac oder PC offen sein, am Handy reicht sie nicht. Vor dem verbindlichen Abschluss zeigt dir Claude den Preis.'
-    : 'Melde dich in Chrome an, dort füllt Claude das Formular aus. Vor dem verbindlichen Abschluss zeigt dir Claude den Preis, und du gibst ihn frei.';
+  gaKurz(); $('gaStatus').style.display = 'none';
+  $('gaHint').textContent = `Du musst in Chrome ${isMobile ? 'am Mac oder PC ' : ''}bei GGG angemeldet sein. Vor dem verbindlichen Abschluss zeigt dir Claude den Preis.`;
   $('gaModal').classList.add('on');
 }
+const gaKurz = () => { $('gaKurz').textContent = `${$('gaMonate').value || '?'} Monate ab ${$('gaBeginn').value ? RS.dateShort($('gaBeginn').value) : '?'}, ${$('gaKm').value || '?'} km (ändern)`; };
+for (const id of ['gaMonate', 'gaBeginn', 'gaKm']) $(id).addEventListener('input', gaKurz);
 function garantieText(a, g) {
   const k = a.kunde, f = a.fz, z = (n, v) => v ? `- ${n}: ${v}\n` : `- ${n}: fehlt, bitte in der Fahrzeugakte suchen oder mich fragen\n`;
   return `Bitte mach eine neue GGG-Garantie fertig (Auftrag aus dem Rechnungssystem, Rechnung ${a.nr} vom ${RS.dateShort(a.datum)}).\n\n`
     + `Auto\n${z('Fahrzeug', `${f.marke || ''} ${f.modell || ''}`.trim())}${z('FIN', f.fin)}${z('Erstzulassung', f.ez)}${z('Kilometerstand', g.km)}- Getriebe: ${g.getriebe || 'bitte aus den Papieren nehmen'}\n\n`
     + `Käufer (Garantienehmer)\n${z('Name', [k.firma, k.name].filter(Boolean).join(', '))}${z('Adresse', [k.strasse, k.plzort, k.land].filter(Boolean).join(', '))}- Kauf als: ${a.kundentyp === 'gewerbe' ? 'Firma' : 'Privatperson'}\n\n`
-    + `Garantie\n- Tarif: ${g.tarif || 'noch offen, zeig mir alle Tarife mit Preis'}\n- Zusatzpaket: ${g.paket || 'noch offen, zeig mir beide Preise'}\n- Laufzeit: ${g.monate} Monate\n- Beginn: ${RS.dateShort(g.beginn)}\n`
-    + `- Prüfung der Baugruppen: ${g.geprueft ? 'gemacht, keine Mängel gefunden' : 'noch nicht bestätigt, frag mich vor dem Abschluss danach'}\n\n`
+    + `Garantie\n- Tarif: ${g.tarif}\n- Zusatzpaket: ${g.paket}\n- Laufzeit: ${g.monate} Monate\n- Beginn: ${RS.dateShort(g.beginn)}\n`
+    + `- Prüfung der Baugruppen (Motor, Getriebe, Bremsen usw.): noch nicht bestätigt, frag mich zusammen mit der Preisfreigabe danach\n\n`
     + `Ich melde mich im GGG-Portal in Chrome${isMobile ? ' am Mac oder PC' : istMac ? ' am Mac' : ohneMail ? ' am Windows-PC' : ''} selbst an. Der Ablauf steht im Projekt-Memory (garantie-ggg.md). Zeig mir vor dem verbindlichen Abschluss Preis und Angaben zur Freigabe.`
     + (g.mail ? ` Schick die Garantie-Urkunde danach von der Firmenadresse an ${k.email}.` : '');
 }
-$('gaGo').onclick = async () => {
-  const a = gaRec; if (!a) return;
+$('gaWahl').onclick = async e => {
+  const b = e.target.closest('button'), a = gaRec; if (!b || !a) return;
   const monate = parseInt($('gaMonate').value, 10), beginn = $('gaBeginn').value;
   if (!monate || monate < 1 || !beginn) { toast('Bitte Laufzeit und Beginn eintragen.'); return; }
-  const g = { am: RS.todayISO(), tarif: $('gaTarif').value, paket: $('gaPaket').value, getriebe: $('gaGetriebe').value, monate, km: $('gaKm').value.trim(), beginn, geprueft: $('gaGeprueft').checked, mail: !!a.kunde.email && $('gaMail').checked };
+  const g = { am: RS.todayISO(), tarif: b.dataset.t, paket: b.dataset.p, getriebe: $('gaGetriebe').value, monate, km: $('gaKm').value.trim(), beginn, mail: !!a.kunde.email && $('gaMail').checked };
   const text = garantieText(a, g), st = $('gaStatus');
   let ok = true; try { await navigator.clipboard.writeText(text); } catch (e) { console.warn(e); ok = false; }
   if (ok) window.open(CLAUDE_PROJEKT, '_blank', 'noopener');
   st.style.display = ''; st.style.cssText = ok ? 'margin-top:10px;background:#dcfce7;border-color:#86efac;color:#14532d' : 'margin-top:10px';
-  st.innerHTML = (ok ? `<b>✓ Auftrag kopiert.</b> Jetzt im Claude-Projekt ${isMobile ? 'ins Textfeld tippen, „Einfügen“ wählen' : `<b>${EINF}</b> drücken`} und abschicken.` : 'Kopieren hat nicht geklappt. Bitte diesen Text markieren, kopieren und im Claude-Projekt einfügen:<textarea rows="8" readonly id="gaText"></textarea>')
+  st.innerHTML = (ok ? `<b>✓ ${g.tarif} ${g.paket === 'ja' ? 'mit' : 'ohne'} Zusatzpaket: Auftrag kopiert.</b> Jetzt im Claude-Projekt ${isMobile ? 'ins Textfeld tippen, „Einfügen“ wählen' : `<b>${EINF}</b> drücken`} und abschicken.` : 'Kopieren hat nicht geklappt. Bitte diesen Text markieren, kopieren und im Claude-Projekt einfügen:<textarea rows="8" readonly id="gaText"></textarea>')
     + ` <a href="${CLAUDE_PROJEKT}" target="_blank" rel="noopener">Claude-Projekt öffnen</a>`;
   if (!ok) { $('gaText').value = text; $('gaText').select(); }
   const rec = ARCHIV.find(x => x.id === a.id) || a; rec.garantie = g;
