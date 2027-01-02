@@ -33572,7 +33572,8 @@ function garantieDialog(a) {
 }
 const GRUEN = 'margin-top:10px;background:#dcfce7;border-color:#86efac;color:#14532d';
 // Claude liest nur den gemeinsamen Rechnungsordner am Mac. An anderen Geräten wird der Auftrag kopiert und eingefügt.
-const holtClaudeAb = () => istMac && !!shared && !!dirHandle && dirHandle.name === 'Rechnungen';
+const ABHOLEN_AN = false;   // erst einschalten, wenn die stündliche Aufgabe bei Claude läuft
+const holtClaudeAb = () => ABHOLEN_AN && istMac && !!shared && !!dirHandle && dirHandle.name === 'Rechnungen';
 const gaKurz = () => { $('gaKurz').textContent = `${$('gaMonate').value || '?'} Monate ab ${$('gaBeginn').value ? RS.dateShort($('gaBeginn').value) : '?'}, ${$('gaKm').value || '?'} km (ändern)`; };
 for (const id of ['gaMonate', 'gaBeginn', 'gaKm']) $(id).addEventListener('input', gaKurz);
 function garantieText(a, g) {
@@ -33888,7 +33889,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1798849466757';
+const BUILD = '1798849576929';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
