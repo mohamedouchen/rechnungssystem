@@ -33570,6 +33570,9 @@ function garantieDialog(a) {
   $('gaHint').textContent = `Du musst in Chrome ${isMobile ? 'am Mac oder PC ' : ''}bei GGG angemeldet sein. Vor dem verbindlichen Abschluss zeigt dir Claude den Preis.`;
   $('gaModal').classList.add('on');
 }
+const GRUEN = 'margin-top:10px;background:#dcfce7;border-color:#86efac;color:#14532d';
+// Claude liest nur den gemeinsamen Rechnungsordner am Mac. An anderen Geräten wird der Auftrag kopiert und eingefügt.
+const holtClaudeAb = () => istMac && !!shared && !!dirHandle && dirHandle.name === 'Rechnungen';
 const gaKurz = () => { $('gaKurz').textContent = `${$('gaMonate').value || '?'} Monate ab ${$('gaBeginn').value ? RS.dateShort($('gaBeginn').value) : '?'}, ${$('gaKm').value || '?'} km (ändern)`; };
 for (const id of ['gaMonate', 'gaBeginn', 'gaKm']) $(id).addEventListener('input', gaKurz);
 function garantieText(a, g) {
@@ -33587,17 +33590,25 @@ $('gaWahl').onclick = async e => {
   const monate = parseInt($('gaMonate').value, 10), beginn = $('gaBeginn').value;
   if (!monate || monate < 1 || !beginn) { toast('Bitte Laufzeit und Beginn eintragen.'); return; }
   const g = { am: RS.todayISO(), tarif: b.dataset.t, paket: b.dataset.p, getriebe: $('gaGetriebe').value, monate, km: $('gaKm').value.trim(), beginn, mail: !!a.kunde.email && $('gaMail').checked };
-  const text = garantieText(a, g), st = $('gaStatus');
-  let ok = true; try { await navigator.clipboard.writeText(text); } catch (e) { console.warn(e); ok = false; }
-  if (ok) window.open(CLAUDE_PROJEKT, '_blank', 'noopener');
-  st.style.display = ''; st.style.cssText = ok ? 'margin-top:10px;background:#dcfce7;border-color:#86efac;color:#14532d' : 'margin-top:10px';
-  st.innerHTML = (ok ? `<b>✓ ${g.tarif} ${g.paket === 'ja' ? 'mit' : 'ohne'} Zusatzpaket: Auftrag kopiert.</b> Jetzt im Claude-Projekt ${isMobile ? 'ins Textfeld tippen, „Einfügen“ wählen' : `<b>${EINF}</b> drücken`} und abschicken.` : 'Kopieren hat nicht geklappt. Bitte diesen Text markieren, kopieren und im Claude-Projekt einfügen:<textarea rows="8" readonly id="gaText"></textarea>')
-    + ` <a href="${CLAUDE_PROJEKT}" target="_blank" rel="noopener">Claude-Projekt öffnen</a>`;
-  if (!ok) { $('gaText').value = text; $('gaText').select(); }
-  const rec = ARCHIV.find(x => x.id === a.id) || a; rec.garantie = g;
-  if (rec.aufgaben) delete rec.aufgaben.garantie;
-  try { await storeInv(rec); } catch (e) { console.warn(e); toast('Der Vermerk „beauftragt“ konnte nicht gespeichert werden.', 6000); }
-  renderArchiv(); renderSavedBar();
+  g.um = new Date().toISOString();
+  const rec = ARCHIV.find(x => x.id === a.id) || a, st = $('gaStatus'), wahl = `${g.tarif} ${g.paket === 'ja' ? 'mit' : 'ohne'} Zusatzpaket`;
+  const merken = async () => { rec.garantie = g; if (rec.aufgaben) delete rec.aufgaben.garantie; await storeInv(rec); renderArchiv(); renderSavedBar(); };
+  const einfuegen = async () => {
+    const text = garantieText(a, g); g.auto = false;   // selbst eingefügt: nicht zusätzlich aus dem Ordner abholen
+    let ok = true; try { await navigator.clipboard.writeText(text); } catch (e) { console.warn(e); ok = false; }
+    if (ok) window.open(CLAUDE_PROJEKT, '_blank', 'noopener');
+    st.style.cssText = ok ? GRUEN : 'margin-top:10px';
+    st.innerHTML = (ok ? `<b>✓ ${wahl}: Auftrag kopiert.</b> Jetzt im Claude-Projekt ${isMobile ? 'ins Textfeld tippen, „Einfügen“ wählen' : `<b>${EINF}</b> drücken`} und abschicken.` : 'Kopieren hat nicht geklappt. Bitte diesen Text markieren, kopieren und im Claude-Projekt einfügen:<textarea rows="8" readonly id="gaText"></textarea>')
+      + ` <a href="${CLAUDE_PROJEKT}" target="_blank" rel="noopener">Claude-Projekt öffnen</a>`;
+    if (!ok) { $('gaText').value = text; $('gaText').select(); }
+    try { await merken(); } catch (e) { console.warn(e); toast('Der Vermerk „beauftragt“ konnte nicht gespeichert werden.', 6000); }
+  };
+  if (!holtClaudeAb()) return einfuegen();
+  g.auto = true;
+  try { await merken(); } catch (e) { console.warn(e); return einfuegen(); }
+  st.style.cssText = GRUEN;
+  st.innerHTML = `<b>✓ ${wahl}: Auftrag ist gespeichert.</b> Claude holt ihn innerhalb einer Stunde ab (Montag bis Samstag, 8 bis 20 Uhr, der Mac muss an sein). Du musst nichts einfügen. <button class="btn sm" id="gaSofort">Eilig? Jetzt selbst einfügen</button>`;
+  $('gaSofort').onclick = einfuegen;
 };
 $('gaClose').onclick = () => { $('gaModal').classList.remove('on'); gaRec = null; };
 $('gaBtn').onclick = async () => {
@@ -33877,7 +33888,7 @@ function demoAn() {
 $('demoBtn').onclick = demoAn;
 
 /* ---------- Automatisch aktualisieren: neue Version erkennen ---------- */
-const BUILD = '1798847579708';
+const BUILD = '1798849466757';
 async function pruefeUpdate() {
   if (!location.protocol.startsWith('http') || BUILD.startsWith('__')) return;
   try {
