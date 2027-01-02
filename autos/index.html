@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Alle Autos</title>
+<meta name="claude:search" content="Autoliste eines Autohauses für ein Wandgerät neben dem Schlüsselkasten. Zeigt jedes Auto mit Foto, Nummer und Modell, geordnet nach Reihen, mit Knöpfen zum Springen. Aktualisiert sich von selbst. Auch bekannt als Wandliste, Schlüsselliste oder Fahrzeugtafel.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="logo.png">
+<style>
+@font-face{font-family:C;font-weight:600;src:url(barlow-condensed-latin-600-normal.woff2)}
+@font-face{font-family:C;font-weight:700;src:url(barlow-condensed-latin-700-normal.woff2)}
+@font-face{font-family:S;font-weight:600;src:url(barlow-semi-condensed-latin-600-normal.woff2)}
+/* 1rem = 10 px bei 1920 px Breite. So sieht es auf jedem großen Bildschirm gleich aus, egal welche Pixeldichte Android meldet. */
+html{font-size:calc(100vw/192);color-scheme:light;-webkit-text-size-adjust:none;text-size-adjust:none}
+*{box-sizing:border-box;margin:0;min-width:0}
+body{height:100vh;height:100dvh;overflow:hidden;background:#e9edf2;color:#12203a;font-family:S,sans-serif;display:grid;grid-template:"k k" 8.4rem "m n" minmax(0,1fr)/minmax(0,1fr) 29rem;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+header{grid-area:k;display:flex;align-items:center;gap:2.6rem;padding:0 2.4rem;white-space:nowrap}
+header img{height:6.8rem;mix-blend-mode:multiply}h1,#uhr{font:700 4.6rem C}
+#uhr{margin-left:auto}#netz{background:#b3261e;color:#fff;font-size:2.2rem;border-radius:.8rem;padding:.6rem 1.4rem;display:none}#netz.an{display:block}
+main{grid-area:m;position:relative;overflow-y:scroll;overscroll-behavior:contain;touch-action:pan-y;padding:0 1.4rem 4rem 2.4rem;scrollbar-width:none}
+.g{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1.2rem}
+h2{font:700 3.6rem/1 C;padding:2rem 0 1.2rem}section:first-child h2{padding-top:.4rem}
+.k{background:#fff;border-radius:.8rem;overflow:hidden}
+.f{display:grid;place-items:center;width:100%;aspect-ratio:1.55;background:#d5dce6;color:#56647c;font-size:2.2rem;object-fit:cover;object-position:center 58%;pointer-events:none}
+.u{display:flex;height:5.8rem}.n{background:#1748a5;color:#fff;font:700 5.2rem/5.8rem C;padding:0 1rem;flex:none}.n small{font-size:.58em;font-weight:600;opacity:.85}
+.t{margin:0 .9rem;align-self:center;font:600 2rem/1.12 S,sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+nav{grid-area:n;padding:.4rem 2.4rem 2.4rem .4rem;display:flex;flex-direction:column;gap:.8rem}
+button{flex:1;border:0;border-radius:.8rem;background:#fff;color:#12203a;font:600 2.5rem/1 C;text-align:left;padding:0 1.6rem;display:flex;flex-wrap:wrap;align-items:center;align-content:center;justify-content:space-between;gap:.3rem .8rem;touch-action:manipulation}
+button span{opacity:.72;font-size:2.1rem;white-space:nowrap}button[aria-current]{background:#1748a5;color:#fff}button[aria-current] span{opacity:.9}
+button:focus-visible{outline:.4rem solid #f0a500}
+#nacht{position:fixed;inset:0;background:#000;color:#4a5260;font:700 14rem C;display:none}#nacht.an{display:block}#nacht b{position:absolute}
+@media (max-width:899px){
+ html{font-size:10px}
+ body{grid-template:"k" 6rem "n" auto "m" minmax(0,1fr)/minmax(0,1fr)}
+ header{gap:1.2rem;padding:0 1.4rem}header img{height:4.6rem}h1,#uhr{font-size:2.8rem}#netz{font-size:1.5rem;padding:.4rem .8rem}
+ nav{flex-direction:row;overflow-x:auto;scrollbar-width:none;padding:.4rem 1.4rem 1rem}button{flex:none;height:4.4rem;font-size:2rem;padding:0 1.4rem}button span{display:none}
+ main{touch-action:auto;padding:0 1.4rem 4rem}.g{grid-template-columns:repeat(auto-fill,minmax(clamp(14rem,24vw,20rem),1fr));gap:1rem}h2{font-size:2.8rem}
+ .u{height:4.4rem}.n{font-size:3.4rem;line-height:4.4rem;padding:0 .7rem}.t{font-size:1.5rem;margin:0 .7rem}.f{font-size:1.7rem}
+}
+</style></head><body>
+<header><img src="logo.png" alt="Automobilzentrum Rhein-Main"><h1>Alle Autos</h1><div id="netz" role="status">Kein Internet</div><div id="uhr"></div></header>
+<main></main><nav aria-label="Zur Reihe springen"></nav><div id="nacht"><b></b></div>
+<script>
+{
+const $=s=>document.querySelector(s),m=$('main'),nav=$('nav'),nacht=$('#nacht'),gross=matchMedia('(min-width:900px)');
+const E=(t,k,x)=>{const e=document.createElement(t);if(k)e.className=k;if(x)e.textContent=x;return e};
+let S=[],ziel=null,text='',version='',zuletzt=Date.now(),netz=Date.now(),geblaettert=0;
+
+// Nummern eines Blocks kurz schreiben: 058–085, 201
+const bereich=c=>{const L=[];for(const n of c.map(x=>+x[2]))if(L.length&&n-L.at(-1)[1]<=10)L.at(-1)[1]=n;else L.push([n,n]);
+ return L.map(p=>[...new Set(p)].map(n=>String(n).padStart(3,0)).join('–')).join(', ')};
+const unten=()=>m.scrollTop+m.clientHeight>=m.scrollHeight-4;
+function markieren(){
+ if(!S.length)return;
+ const s=ziel||(unten()?S.at(-1):S.findLast(s=>s.s.offsetTop<=m.scrollTop+m.clientHeight*.12)||S[0]);
+ for(const x of S)if((x===s)!==x.b.hasAttribute('aria-current')){x.b.toggleAttribute('aria-current',x===s);if(x===s&&!gross.matches)nav.scrollTo({left:x.b.offsetLeft-nav.clientWidth/2+x.b.offsetWidth/2,behavior:'smooth'})}
+}
+function karte([,d,nr,name,foto]){
+ const k=E('div','k'),u=E('div','u'),n=E('div','n');let f;
+ if(foto){f=E('img','f');f.decoding='async';f.alt='';f.onerror=()=>setTimeout(()=>{f.src=f.src},60000);f.src='f/'+foto}else f=E('div','f','Foto fehlt');
+ n.append(E('small','',d+'-'),nr);u.append(n,E('div','t',name.replace('Mercedes-Benz','Mercedes')));k.append(f,u);return k;
+}
+function zeichnen(d){
+ const y=m.scrollTop;S=[];ziel=null;
+ d.g.forEach((name,i)=>{const c=d.a.filter(x=>x[0]===i);if(!c.length)return;
+  const s=E('section'),g=E('div','g'),b=E('button','',name),x={s,b};g.append(...c.map(karte));s.append(E('h2','',name),g);b.append(E('span','',bereich(c)));
+  b.onclick=()=>{ziel=x;m.scrollTo({top:s.offsetTop,behavior:'smooth'});markieren()};S.push(x)});
+ m.replaceChildren(...S.map(x=>x.s));nav.replaceChildren(...S.map(x=>x.b));
+ $('h1').textContent=`Alle ${d.a.length} Autos`;m.scrollTop=y;markieren();
+}
+// Neue Daten ohne Neuladen übernehmen. Nur wenn die Seite selbst neu ist, einmal neu laden.
+async function holen(){
+ try{const r=await fetch('daten.json',{cache:'no-cache'});if(!r.ok)throw Error(r.status);const t=await r.text();
+  if(t!==text){const d=JSON.parse(t);if(version&&d.v!==version)return location.reload();zeichnen(d);text=t;version=d.v}
+  netz=Date.now();
+ }catch(e){if(!text)setTimeout(holen,10000)}
+}
+function weiter(){ // eine Seite weiter, oben beginnt immer eine ganze Zeile
+ if(unten())return m.scrollTo({top:0,behavior:'smooth'});
+ const e=[...m.querySelectorAll('.k')].find(e=>e.offsetTop+e.offsetHeight>m.scrollTop+m.clientHeight),s=e.closest('section');
+ m.scrollTo({top:e.offsetTop===s.querySelector('.k').offsetTop?s.offsetTop:e.offsetTop-m.clientHeight*.01,behavior:'smooth'});
+}
+const berlin=new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Berlin'});
+function takt(){
+ const jetzt=Date.now(),ruhe=(jetzt-zuletzt)/1000,uhr=berlin.format(jetzt),h=+uhr.slice(0,2);
+ if($('#uhr').textContent!==uhr){$('#uhr').textContent=uhr;const b=nacht.firstChild;b.textContent=uhr;b.style.left=5+Math.random()*55+'%';b.style.top=5+Math.random()*65+'%'}
+ $('#netz').classList.toggle('an',jetzt-netz>3600e3);
+ // Nur am großen Bildschirm: Ohne Berührung langsam weiterblättern, nachts dunkel. Beides schützt vor eingebrannten Bildern.
+ if(ruhe>600)nacht.classList.toggle('an',gross.matches&&(h>=20||h<7));
+ if(gross.matches&&ruhe>180&&jetzt-geblaettert>15e3){geblaettert=jetzt;ziel=null;weiter()}
+}
+const hell=()=>nacht.classList.remove('an'),da=()=>{zuletzt=Date.now();if(nacht.classList.contains('an'))setTimeout(hell,400)}; // kurz warten, sonst trifft das Tippen den Knopf darunter
+nacht.onclick=hell;
+for(const t of ['pointerdown','touchmove','wheel','keydown'])addEventListener(t,da,{passive:true,capture:true});
+for(const t of ['touchmove','wheel'])m.addEventListener(t,()=>{ziel=null},{passive:true});
+m.addEventListener('scroll',markieren,{passive:true});addEventListener('resize',markieren);addEventListener('contextmenu',e=>e.preventDefault());
+// Bildschirm anlassen, falls die Liste in einem normalen Browser an der Wand läuft
+const wach=()=>{if(gross.matches&&document.visibilityState==='visible')navigator.wakeLock?.request('screen').catch(()=>{})};
+document.addEventListener('visibilitychange',()=>{wach();if(document.visibilityState==='visible')holen()});
+takt();setInterval(takt,1000);holen();setInterval(holen,300e3);wach();
+// Zeigt die letzte Liste auch ohne Internet, z.B. wenn nach einem Stromausfall das WLAN später kommt
+if(/\.github\.io$|^127\./.test(location.hostname))navigator.serviceWorker?.register('sw.js').catch(()=>{});
+}
+</script></body></html>
